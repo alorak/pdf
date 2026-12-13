@@ -1,4 +1,4 @@
-import { MAX_WORKSPACES } from "./workspace-store.js";
+import { MAX_WORKSPACES, workspacesInBag, activeWorkspaceBagId } from "./workspace-store.js";
 import { workspaceDocumentName } from "./linked-document.js";
 
 /**
@@ -44,8 +44,8 @@ export function formatBytes(value) {
 }
 
 /** Always reserve a fixed number of UI slots without altering workspace storage. */
-export function libraryWorkspaceSlots(state, max = MAX_WORKSPACES) {
-  const existing = state.items.slice(0, max).map((workspace) => ({
+export function libraryWorkspaceSlots(state, max = MAX_WORKSPACES, bagId = activeWorkspaceBagId(state)) {
+  const existing = workspacesInBag(state, bagId).slice(0, max).map((workspace) => ({
     id: workspace.id,
     workspace,
   }));
