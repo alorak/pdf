@@ -28,6 +28,7 @@ import { VIRTUAL_PAGE_THRESHOLD, pageOffsets, pageWindow, pageSpacerHeights } fr
 import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
+import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
 import "./style.css";
 
 installMapUpsertPolyfills();
@@ -37,6 +38,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const $ = (id) => document.getElementById(id);
 const ui = {
   app: $("app"), menu: $("menuButton"),
+  presentationButton: $("presentationButton"), presentationConfirm: $("presentationConfirm"),
+  cancelPresentation: $("cancelPresentation"), confirmPresentation: $("confirmPresentation"),
+  presentationMode: $("presentationMode"), presentationStage: $("presentationStage"),
+  presentationStatus: $("presentationStatus"), exitPresentation: $("exitPresentation"),
   searchToggle: $("searchToggle"), searchPanel: $("searchPanel"), searchClose: $("searchClose"),
   searchQuery: $("searchQuery"), searchStatus: $("searchStatus"), searchResults: $("searchResults"),
   searchPrev: $("searchPrev"), searchNext: $("searchNext"),
@@ -146,6 +151,8 @@ const state = {
   scrollFrame: 0, toastTimer: 0,
 };
 
+let presentation = null;
+let presentationFullscreenPending = false;
 let workspaces = loadWorkspaces();
 let libraryBagId = activeWorkspaceBagId(workspaces);
 let pendingMoveWorkspaceId = null;
@@ -1080,6 +1087,7 @@ async function showPdfInfo() {
 function setLoading(busy, label = "PDF açılıyor…") {
   ui.loading.hidden = !busy;
   ui.loadingText.textContent = label;
+  ui.presentationButton.disabled = busy || !state.doc || !state.pageCount;
 }
 
 function getDimensions(index) {
@@ -1348,6 +1356,7 @@ function syncPageFieldWidth() {
 
 function updateToolbar() {
   const hasDoc = Boolean(state.doc);
+  ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
   [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
@@ -1775,6 +1784,8 @@ function releaseFarThumbCanvases(center) {
 }
 
 function cancelAllWork() {
+  if (ui.presentationConfirm.open) ui.presentationConfirm.close();
+  stopPresentation(false);
   clearTimeout(state.searchTimer);
   state.searchToken++;
   state.searchResults = [];
@@ -2318,6 +2329,7 @@ function scheduleScrollUpdate() {
   if (state.scrollFrame) return;
   state.scrollFrame = requestAnimationFrame(() => {
     state.scrollFrame = 0;
+    if (presentation) return;
     if (state.doc && usingVirtualPages()) mountVirtualPages();
     if (!state.doc || !state.visible.size || performance.now() < state.programmaticScrollUntil) return;
     const area = ui.viewer.getBoundingClientRect();
@@ -2897,6 +2909,7 @@ function closeLibrary() {
 }
 
 function openLibraryPage() {
+  if (presentation) return;
   libraryBagId = activeWorkspaceBagId(workspaces);
   closeSidebar();
   ui.readerPage.hidden = true;
@@ -4398,11 +4411,211 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "End") { event.preventDefault(); goToPage(state.pageCount); }
 });
 
+function presentationIsCurrent(session, token = session.token) {
+  return presentation === session && session.token === token
+    && session.doc === state.doc && session.generation === state.generation;
+}
+
+function cancelPresentationRender(session) {
+  session.token++;
+  session.task?.cancel();
+  session.task = null;
+}
+
+async function renderPresentationSlide(session) {
+  if (!presentationIsCurrent(session)) return;
+  cancelPresentationRender(session);
+  const token = session.token;
+  const pageNumber = session.page;
+  ui.presentationStage.setAttribute("aria-busy", "true");
+  ui.presentationStatus.textContent = `Slayt ${pageNumber} / ${session.count} yükleniyor.`;
+  // Do not show a previous slide while the next is loading. A separate canvas per
+  // render prevents PDF.js from writing into a reused canvas after cancellation.
+  ui.presentationStage.replaceChildren();
+  let task;
+  try {
+    const page = await session.doc.getPage(pageNumber);
+    if (!presentationIsCurrent(session, token)) return;
+    const base = page.getViewport({ scale: 1 });
+    const layout = presentationLayout(base.width, base.height,
+      ui.presentationStage.clientWidth, ui.presentationStage.clientHeight, window.devicePixelRatio);
+    if (!layout) return; // ResizeObserver will retry when the stage has dimensions.
+    const canvas = document.createElement("canvas");
+    const viewport = page.getViewport({ scale: layout.renderScale });
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    canvas.style.width = `${layout.width}px`;
+    canvas.style.height = `${layout.height}px`;
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", `Slayt ${pageNumber} / ${session.count}`);
+    const canvasContext = canvas.getContext("2d", { alpha: false });
+    if (!canvasContext) throw new Error("Canvas açılamadı.");
+    task = page.render({ canvasContext, viewport, canvas });
+    session.task = task;
+    await task.promise;
+    if (!presentationIsCurrent(session, token)) return;
+    ui.presentationStage.replaceChildren(canvas);
+    session.shownPage = pageNumber;
+    ui.presentationStatus.textContent = `Slayt ${pageNumber} / ${session.count}`;
+  } catch (error) {
+    if (!presentationIsCurrent(session, token) || error?.name === "RenderingCancelledException") return;
+    const message = document.createElement("p");
+    message.className = "presentation-error";
+    message.textContent = "Slayt görüntülenemedi. Ok tuşlarıyla başka bir slayta geçebilir veya Esc ile çıkabilirsiniz.";
+    ui.presentationStage.replaceChildren(message);
+    ui.presentationStatus.textContent = message.textContent;
+    console.warn("Presentation slide render failed:", error);
+  } finally {
+    if (presentationIsCurrent(session, token)) {
+      if (session.task === task) session.task = null;
+      ui.presentationStage.setAttribute("aria-busy", "false");
+    }
+  }
+}
+
+function queuePresentationRender(session) {
+  if (!presentationIsCurrent(session) || session.frame) return;
+  session.frame = requestAnimationFrame(() => {
+    session.frame = 0;
+    void renderPresentationSlide(session);
+  });
+}
+
+function changePresentationPage(next) {
+  const session = presentation;
+  if (!session || next === session.page || next < 1 || next > session.count) return;
+  session.page = next;
+  cancelPresentationRender(session);
+  queuePresentationRender(session);
+}
+
+function startPresentation() {
+  if (presentation || presentationFullscreenPending || !state.doc || !state.pageCount || !ui.libraryPage.hidden || !ui.loading.hidden) return;
+  closeViewMenu();
+  hideSelectionMenu();
+  hideHighlightRemove();
+  const session = {
+    doc: state.doc, generation: state.generation, count: state.pageCount,
+    page: clampPage(state.current, state.pageCount), startPage: state.current,
+    shownPage: null, token: 0, task: null, frame: 0, nativeFullscreen: false,
+    appWasInert: ui.app.inert, resize: null, touchStart: null,
+  };
+  presentation = session;
+  ui.app.inert = true;
+  ui.presentationMode.hidden = false;
+  ui.exitPresentation.focus({ preventScroll: true });
+  session.resize = new ResizeObserver(() => queuePresentationRender(session));
+  session.resize.observe(ui.presentationStage);
+  queuePresentationRender(session);
+  // Fullscreen must be requested in the confirmation click's user activation.
+  // Unsupported/denied fullscreen still uses the viewport-filling overlay.
+  if (ui.presentationMode.requestFullscreen && !document.fullscreenElement) {
+    presentationFullscreenPending = true;
+    try {
+      Promise.resolve(ui.presentationMode.requestFullscreen()).then(() => {
+        if (presentation === session) session.nativeFullscreen = document.fullscreenElement === ui.presentationMode;
+        else if (!presentation && document.fullscreenElement === ui.presentationMode) {
+          return document.exitFullscreen().catch(() => {});
+        }
+      }).catch(() => {}).finally(() => { presentationFullscreenPending = false; });
+    } catch {
+      presentationFullscreenPending = false;
+    }
+  }
+}
+
+function stopPresentation(restoreReader = true) {
+  const session = presentation;
+  if (!session) return;
+  presentation = null;
+  cancelPresentationRender(session);
+  if (session.frame) cancelAnimationFrame(session.frame);
+  session.resize?.disconnect();
+  ui.presentationStage.replaceChildren();
+  ui.presentationStage.setAttribute("aria-busy", "false");
+  ui.presentationStatus.textContent = "";
+  ui.presentationMode.hidden = true;
+  ui.app.inert = session.appWasInert;
+  if (document.fullscreenElement === ui.presentationMode) {
+    void document.exitFullscreen().catch(() => {});
+  }
+  if (restoreReader && session.doc === state.doc && session.generation === state.generation) {
+    const page = session.shownPage ?? session.startPage;
+    // A normal bookmark-only view may exclude the last slide; switch its
+    // temporary filter to all pages only in that case. Fit and flow stay intact.
+    if (state.thumbnailMode === "bookmarks" && !visiblePageNumbers().includes(page)) setThumbnailMode("pages");
+    goToPage(page, false);
+    ui.presentationButton.focus({ preventScroll: true });
+  }
+}
+
+ui.presentationButton.addEventListener("click", () => {
+  if (!state.doc || !state.pageCount || presentation || presentationFullscreenPending || !ui.loading.hidden) return;
+  ui.presentationConfirm.showModal();
+});
+ui.cancelPresentation.addEventListener("click", () => ui.presentationConfirm.close());
+ui.confirmPresentation.addEventListener("click", () => {
+  ui.presentationConfirm.close();
+  startPresentation();
+});
+ui.exitPresentation.addEventListener("click", () => stopPresentation());
+document.addEventListener("fullscreenchange", () => {
+  const session = presentation;
+  if (!session) return;
+  if (document.fullscreenElement === ui.presentationMode) {
+    session.nativeFullscreen = true;
+    queuePresentationRender(session);
+  } else if (session.nativeFullscreen) stopPresentation();
+});
+document.addEventListener("keydown", event => {
+  const session = presentation;
+  if (!session) return;
+  // Capture before the normal reader's keyboard handlers.
+  event.stopImmediatePropagation();
+  if (event.key === "Escape") {
+    event.preventDefault();
+    stopPresentation();
+    return;
+  }
+  if (event.key === "Tab") {
+    event.preventDefault();
+    ui.exitPresentation.focus({ preventScroll: true });
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  // Enter/Space on the only button should retain native button activation
+  // except Space, which is a standard presentation next-slide key.
+  const page = presentationPageForKey(event.key, session.page, session.count);
+  if (page !== null) {
+    event.preventDefault();
+    changePresentationPage(page);
+  }
+}, true);
+ui.presentationStage.addEventListener("pointerdown", event => {
+  if (presentation && event.pointerType === "touch" && event.isPrimary) {
+    presentation.touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    ui.presentationStage.setPointerCapture(event.pointerId);
+  }
+});
+ui.presentationStage.addEventListener("pointerup", event => {
+  const session = presentation;
+  const start = session?.touchStart;
+  if (!start || start.id !== event.pointerId) return;
+  session.touchStart = null;
+  const dx = event.clientX - start.x, dy = event.clientY - start.y;
+  if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+    changePresentationPage(clampPage(session.page + (dx < 0 ? 1 : -1), session.count));
+  }
+});
+ui.presentationStage.addEventListener("pointercancel", () => {
+  if (presentation) presentation.touchStart = null;
+});
+
 let dragDepth = 0;
 window.addEventListener("dragenter", (event) => {
   if (![...event.dataTransfer?.types || []].includes("Files")) return;
   event.preventDefault();
-  if (isLinkedOnlyWorkspace(activeWorkspace(workspaces))) return;
+  if (presentation || isLinkedOnlyWorkspace(activeWorkspace(workspaces))) return;
   dragDepth++;
   ui.dropOverlay.hidden = false;
 });
@@ -4418,6 +4631,7 @@ window.addEventListener("drop", (event) => {
   event.preventDefault();
   dragDepth = 0;
   ui.dropOverlay.hidden = true;
+  if (presentation) return;
   if (isLinkedOnlyWorkspace(activeWorkspace(workspaces))) {
     showToast("Bu workspace'e PDF eklenemez. Sayfa ekle seçeneğini kullan.");
     return;
@@ -4428,7 +4642,7 @@ window.addEventListener("drop", (event) => {
 });
 
 const resizeObserver = new ResizeObserver(() => {
-  if (state.doc && state.fit !== "custom") applyFit(state.fit);
+  if (!presentation && state.doc && state.fit !== "custom") applyFit(state.fit);
 });
 resizeObserver.observe(ui.viewer);
 
