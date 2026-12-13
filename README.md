@@ -6,6 +6,7 @@ Tarayıcıda çalışan sade, hızlı ve gizliliğe odaklı bir PDF görüntüle
 
 - **Open** butonuyla bilgisayardan PDF seçme; sürükle-bırak veya `Ctrl/⌘ + O` da desteklenir.
 - **Dikey / yatay sınırsız sayfa akışı** arasında geçiş.
+- **Sunum modu**: Üst çubuktaki Sunum modu butonundan onayla başlatılır; mevcut PDF'nin açık sayfası ile başlayıp tek slaytı siyah arka planda, orijinal en-boy oranı korunarak gösterir. Tarayıcı desteklerse tam ekran, desteklemezse tüm pencereyi kaplayan görünüm kullanılır. Sağ/aşağı/Space/PageDown sonraki, sol/yukarı/PageUp önceki, Home/End ilk/son sayfa; dokunmatik ekranda yatay kaydırma desteklenir. Esc veya sağ üstteki **Sunumdan çık** butonu normal okuyucuya son görüntülenen sayfada döndürür; yakınlaştırma/akış/yan panel tercihleri kalır. Yer imi filtresi son slaytı içermiyorsa normal sayfalar görünümüne geçilir. PDF verisi ve vurgular değişmez; sunumda yalnız PDF'nin kendisi gösterilir.
 - **%20–%600 hassas zoom**: +/−, kaydırıcı, elle yüzde yazma ve `Ctrl/⌘ + fare tekerleği`.
 - **Genişliğe sığdır**, **yüksekliğe sığdır** veya **sayfanın tamamını sığdır**; pencere değiştiğinde yeniden hesaplanır.
 - Küçük resimler **solda veya altta**; Ayarlar'dan değiştirilebilir ya da gizlenebilir.
