@@ -1,9 +1,23 @@
-import { test, expect } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 import { performance } from "node:perf_hooks";
 import { mkdir, writeFile, mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateImagePdf, imageFixtureManifest } from "../scripts/p2-5-image-fixtures.mjs";
+
+// Chromium's File can be backed by the original path, especially for large
+// files. Keep it readable for the entire test, including IndexedDB writes.
+// The teardown runs on both success and failure, outside the artifact tree.
+const test = base.extend({
+  rasterDirectory: async ({}, use) => {
+    const directory = await mkdtemp(join(tmpdir(), "p2-5-raster-"));
+    try {
+      await use(directory);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+});
 
 const profile = process.env.P2_IMAGE_PROFILE || "smoke";
 if (!["smoke", "quick", "full"].includes(profile)) throw new Error("Invalid P2_IMAGE_PROFILE");
@@ -85,7 +99,7 @@ async function painted(page, index) {
   })), { timeout: 90_000, message: `Page ${index + 1} must have non-white raster pixels, not just an empty canvas` })
     .toBe(true);
 }
-async function openFixture(page, fixture, filename) {
+async function openFixture(page, fixture, filename, directory) {
   await page.goto("");
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
   const choose = page.waitForEvent("filechooser");
@@ -94,36 +108,58 @@ async function openFixture(page, fixture, filename) {
   // Playwright rejects >50 MiB in-memory setFiles buffers. The large raster
   // fixture must be uploaded from a real temporary file, never from a buffer.
   // Keep it outside test-results so the 100 MiB source PDF is not archived.
-  const directory = await mkdtemp(join(tmpdir(), "p2-5-raster-"));
   const path = join(directory, filename + ".pdf");
-  try {
-    await writeFile(path, fixture);
-    const time = performance.now();
-    await picker.setFiles(path);
-    await expect(page.locator("#confirmReplace")).toBeVisible();
-    await page.locator("#confirmReplace").click();
-    return time;
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  await writeFile(path, fixture);
+  const time = performance.now();
+  await picker.setFiles(path);
+  await expect(page.locator("#confirmReplace")).toBeVisible();
+  await page.locator("#confirmReplace").click();
+  // The click starts asynchronous PDF reading and persistence; it is not a
+  // signal that Chromium has finished reading the file. Fixture teardown owns
+  // cleanup, so neither reading nor rendering races with unlink().
+  return time;
 }
-async function runRasterScenario(page, browser, kind, options, { mobile = false } = {}) {
+async function runRasterScenario(page, browser, kind, options, { mobile = false, rasterDirectory } = {}) {
   const filename = fixtureName(kind, mobile);
   const fixture = generateImagePdf({ kind, ...options });
   const manifest = imageFixtureManifest(fixture, { kind, ...options, profile, mobile });
   const errors = [];
   const rasterErrors = [];
+  const browserDiagnostics = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", msg => {
+    if (["error", "warning"].includes(msg.type()) && browserDiagnostics.length < 40) {
+      browserDiagnostics.push({ type: msg.type(), text: msg.text().slice(0, 1500) });
+    }
     if (msg.type() === "error" && /PDF page render failed|PDF thumbnail render failed/.test(msg.text())) {
       rasterErrors.push(msg.text());
     }
   });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
-  const initial = await openFixture(page, fixture, filename);
-  await expect(page.locator("#pageTotal")).toHaveText(String(options.pages), { timeout: 180_000 });
-  await painted(page, 0);
+  let initial;
+  try {
+    initial = await openFixture(page, fixture, filename, rasterDirectory);
+    await expect(page.locator("#pageTotal")).toHaveText(String(options.pages), { timeout: 180_000 });
+    await painted(page, 0);
+  } catch (error) {
+    // Preserve the original assertion, but capture browser-side evidence
+    // instead of reporting only an unexplained page-count timeout.
+    const diagnostic = {
+      scenario: filename, bytes: manifest.bytes, expectedPages: options.pages,
+      errors, rasterErrors, browserDiagnostics,
+      reader: await page.evaluate(() => ({
+        pageTotal: document.querySelector("#pageTotal")?.textContent,
+        status: document.querySelector("#status")?.textContent,
+        text: document.body.innerText.slice(0, 2000),
+      })).catch(() => null),
+    };
+    console.error("P2_5_OPEN_DIAGNOSTICS " + JSON.stringify(diagnostic));
+    await test.info().attach("raster-open-diagnostics", {
+      body: JSON.stringify(diagnostic, null, 2), contentType: "application/json",
+    }).catch(() => {});
+    throw error;
+  }
   const loadMs = round(performance.now() - initial);
   const snapshots = [{ page: 1, ...(await sample(page, cdp, browser)) }];
   for (const target of [Math.ceil(options.pages / 2), options.pages, 1]) {
@@ -180,14 +216,14 @@ async function runRasterScenario(page, browser, kind, options, { mobile = false 
 }
 
 for (const kind of ["scan", "mixed"]) {
-  test(`P2.5 raster ${kind} desktop: ${profile}`, async ({ page, browser }) => {
-    await runRasterScenario(page, browser, kind, settings[kind]);
+  test(`P2.5 raster ${kind} desktop: ${profile}`, async ({ page, browser, rasterDirectory }) => {
+    await runRasterScenario(page, browser, kind, settings[kind], { rasterDirectory });
   });
 }
 
 test.describe("P2.5 mobile viewport + touch", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-  test(`P2.5 image-heavy mobile: ${profile}`, async ({ page, browser }) => {
-    await runRasterScenario(page, browser, "scan", settings.mobile, { mobile: true });
+  test(`P2.5 image-heavy mobile: ${profile}`, async ({ page, browser, rasterDirectory }) => {
+    await runRasterScenario(page, browser, "scan", settings.mobile, { mobile: true, rasterDirectory });
   });
 });
