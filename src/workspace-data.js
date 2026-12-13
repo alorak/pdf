@@ -1,4 +1,4 @@
-import { WORKSPACE_STORAGE_KEY, readWorkspaces, initialWorkspaces } from "./workspace-store.js";
+import { WORKSPACE_STORAGE_KEY, readWorkspaces, initialWorkspaces, workspaceBagDeletionPlan, removeWorkspaceBag } from "./workspace-store.js";
 import { openDatabase } from "./pdf-storage.js";
 
 const META = "workspace-metadata";
@@ -95,6 +95,29 @@ export async function writeWorkspaceAndPdf(nextState, expectedRevision, { put = 
         if (remove !== null) pdfStore.delete(remove);
         store.put({ key: KEY, revision, value: readWorkspaces(JSON.stringify(nextState)) });
         done(revision);
+      } catch (error) { abort(error); }
+    };
+  });
+}
+
+/** Atomically remove only the selected bag's live workspace IDs and associated blobs. */
+export async function deleteWorkspaceBagData(bagId, expectedRevision) {
+  const db = await openDatabase();
+  return transactionResult(db, [META, PDFS], "readwrite", (tx, done, abort) => {
+    const meta = tx.objectStore(META);
+    const request = meta.get(KEY);
+    request.onsuccess = () => {
+      try {
+        const revision = assertRevision(request.result, expectedRevision) + 1;
+        if (!request.result) throw new Error("Çalışma çantası kaydı bulunamadı.");
+        const live = readWorkspaces(JSON.stringify(request.result.value));
+        const plan = workspaceBagDeletionPlan(live, bagId);
+        if (!plan) throw new Error("Ana çalışma çantası veya geçersiz çanta silinemez.");
+        const state = removeWorkspaceBag(live, bagId);
+        const pdfs = tx.objectStore(PDFS);
+        for (const id of plan.workspaceIds) pdfs.delete(id);
+        meta.put({ key: KEY, revision, value: state });
+        done({ state, revision, deletedIds: plan.workspaceIds });
       } catch (error) { abort(error); }
     };
   });
