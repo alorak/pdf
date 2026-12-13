@@ -1049,3 +1049,15 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .bag-select { max-width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #b7c3d5; border-radius: 8px; font: inherit; color: inherit; background: transparent; color-scheme: light dark; }
 .library-bag-controls .bag-select { flex: 0 1 260px; }
 .workspace-sidebar .bag-select { width: 100%; margin-bottom: 8px; }
+
+.library-workspace-move {
+  position: absolute; z-index: 1; top: 10px; left: 10px;
+  border: 1px solid #d8e0ed; background: #fff; color: #36558c;
+  border-radius: 7px; min-width: 26px; height: 26px; padding: 0 5px;
+  font-size: 14px; line-height: 1;
+}
+.library-workspace-move:hover:not(:disabled) { background: #e9efff; }
+.library-workspace-move:focus-visible { outline: 3px solid #99b6ff; outline-offset: 2px; }
+#moveWorkspaceBagTarget { display: block; width: 100%; margin-top: 6px; }
+.bag-delete-confirmation { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.bag-delete-confirmation input { flex: 0 0 auto; margin-top: 3px; }
