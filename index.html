@@ -205,6 +205,13 @@
             <p id="backupStatus" role="status" aria-live="polite">PDF'ler, yer imleri, vurgular ve sayfa bağlantıları tek yedek dosyasına alınır.</p>
             <p id="integrityStatus" role="status" aria-live="polite"></p>
           </section>
+          <section class="library-bag-controls" aria-label="Çalışma çantaları">
+            <label for="libraryBagSelect">Çalışma çantası</label>
+            <select id="libraryBagSelect" class="bag-select"></select>
+            <button id="createWorkspaceBag" class="secondary-button" type="button">+ Yeni çalışma çantası</button>
+            <button id="renameWorkspaceBag" class="secondary-button" type="button">Adını değiştir</button>
+            <button id="deleteWorkspaceBag" class="danger-button" type="button">Çantayı sil</button>
+          </section>
           <div class="library-section-title">
             <h2>Workspace'ler <span id="libraryWorkspaceCount" class="library-count">0 / 20</span></h2>
           </div>
@@ -226,6 +233,8 @@
         <button id="closeSidebar" class="icon-button" type="button" aria-label="Menüyü kapat">✕</button>
       </div>
       <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+      <label class="sidebar-bag-label" for="sidebarBagSelect">Çalışma çantası</label>
+      <select id="sidebarBagSelect" class="bag-select"></select>
       <div class="sidebar-section-heading"><span>Çalışma alanların</span><span id="workspaceCount">1 / 20</span></div>
       <div id="workspaceList" class="workspace-list" aria-label="Çalışma alanı seç"></div>
       <button id="createWorkspace" class="create-workspace" type="button"><span aria-hidden="true">＋</span> Yeni workspace</button>
@@ -314,6 +323,36 @@
         <button id="libraryBookmarkPrev" class="secondary-button" type="button">← Önceki</button>
         <span id="libraryBookmarkPaginationLabel" aria-live="polite">1 / 1</span>
         <button id="libraryBookmarkNext" class="secondary-button" type="button">Sonraki →</button>
+      </div>
+    </dialog>
+
+    <dialog id="moveWorkspaceBagDialog" class="settings-dialog replace-dialog" aria-labelledby="moveWorkspaceBagTitle">
+      <div class="dialog-top">
+        <div><span class="eyebrow">WORKSPACE TAŞIMA</span><h2 id="moveWorkspaceBagTitle">Başka çantaya taşı</h2></div>
+      </div>
+      <p id="moveWorkspaceBagSummary"></p>
+      <label for="moveWorkspaceBagTarget">Hedef çalışma çantası</label>
+      <select id="moveWorkspaceBagTarget" class="bag-select"></select>
+      <p>PDF, yer imleri, vurgular, okuma konumu ve kaynak bağlantıları korunur.</p>
+      <p id="moveWorkspaceBagError" role="status"></p>
+      <div class="replace-actions">
+        <button id="cancelMoveWorkspaceBag" class="secondary-button" type="button">İptal</button>
+        <button id="confirmMoveWorkspaceBag" class="primary-button" type="button">Taşı</button>
+      </div>
+    </dialog>
+
+    <dialog id="deleteWorkspaceBagDialog" class="settings-dialog replace-dialog" aria-labelledby="deleteWorkspaceBagTitle">
+      <div class="dialog-top">
+        <div><span class="eyebrow">ÇALIŞMA ÇANTASI SİL</span><h2 id="deleteWorkspaceBagTitle">Çanta kalıcı olarak silinsin mi?</h2></div>
+      </div>
+      <p id="deleteWorkspaceBagSummary"></p>
+      <p id="deleteWorkspaceBagWarning" class="source-dependency-warning" hidden></p>
+      <p>Bu işlem geri alınamaz. Önce Library ekranından tüm verilerini yedeklemeni öneririz.</p>
+      <label class="bag-delete-confirmation"><input id="deleteWorkspaceBagAcknowledged" type="checkbox"> Çantadaki tüm workspace, PDF ve yer imlerinin silineceğini anladım.</label>
+      <p id="deleteWorkspaceBagError" role="status"></p>
+      <div class="replace-actions">
+        <button id="cancelDeleteWorkspaceBag" class="secondary-button" type="button">İptal</button>
+        <button id="confirmDeleteWorkspaceBag" class="danger-button" type="button" disabled>Evet, çantayı sil</button>
       </div>
     </dialog>
 
