@@ -6,7 +6,7 @@ import {
   WORKSPACE_STORAGE_KEY, MAX_WORKSPACES, MAX_SAVED_TEXTS,
   initialWorkspaces, readWorkspaces, activeWorkspace, addWorkspace, switchWorkspace,
   workspaceBags, activeWorkspaceBagId, workspacesInBag, addWorkspaceBag, renameWorkspaceBag,
-  MAIN_BAG_ID, MAX_WORKSPACE_BAGS,
+  MAIN_BAG_ID, MAX_WORKSPACE_BAGS, workspaceBagId, moveWorkspaceToBag, workspaceBagDeletionPlan,
   setWorkspaceFile, clearActiveWorkspace, removeWorkspace, saveSelectedText, savePageBookmark,
   removeSelectedText, removePageBookmarks, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
   reorderBookmarkedPage, moveBookmarkedPage, MAX_HIGHLIGHT_RECTS,
@@ -17,7 +17,7 @@ import { saveWorkspacePdf, loadWorkspacePdf, deleteWorkspacePdf, listWorkspacePd
 import { samePdfContent, replacementWorkspaceState } from "./pdf-replacement.js";
 import { initializeWorkspaceData, readWorkspaceData, saveWorkspaceData, writeWorkspaceAndPdf,
   getAllStoredPdfs, readWorkspaceBundle, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup,
-  inspectWorkspaceIntegrity, deleteOrphanPdfSafe } from "./workspace-data.js";
+  inspectWorkspaceIntegrity, deleteOrphanPdfSafe, deleteWorkspaceBagData } from "./workspace-data.js";
 import { classifyLibraryPdfs, measureLocalStorage, formatBytes, libraryWorkspaceSlots, libraryBookmarkSummary, paginateLibraryBookmarkPages } from "./library-utils.js";
 import { linkedPickerWindow, isOutsideDialogRect } from "./linked-picker-utils.js";
 import { openLinkedDocument, isLinkedOnlyWorkspace, workspaceDocumentName } from "./linked-document.js";
@@ -54,6 +54,14 @@ const ui = {
   createWorkspace: $("createWorkspace"), openLibrary: $("openLibrary"),
   sidebarBagSelect: $("sidebarBagSelect"), libraryBagSelect: $("libraryBagSelect"),
   createWorkspaceBag: $("createWorkspaceBag"), renameWorkspaceBag: $("renameWorkspaceBag"),
+  deleteWorkspaceBag: $("deleteWorkspaceBag"),
+  moveWorkspaceBagDialog: $("moveWorkspaceBagDialog"), moveWorkspaceBagSummary: $("moveWorkspaceBagSummary"),
+  moveWorkspaceBagTarget: $("moveWorkspaceBagTarget"), moveWorkspaceBagError: $("moveWorkspaceBagError"),
+  cancelMoveWorkspaceBag: $("cancelMoveWorkspaceBag"), confirmMoveWorkspaceBag: $("confirmMoveWorkspaceBag"),
+  deleteWorkspaceBagDialog: $("deleteWorkspaceBagDialog"), deleteWorkspaceBagSummary: $("deleteWorkspaceBagSummary"),
+  deleteWorkspaceBagWarning: $("deleteWorkspaceBagWarning"), deleteWorkspaceBagAcknowledged: $("deleteWorkspaceBagAcknowledged"),
+  deleteWorkspaceBagError: $("deleteWorkspaceBagError"), cancelDeleteWorkspaceBag: $("cancelDeleteWorkspaceBag"),
+  confirmDeleteWorkspaceBag: $("confirmDeleteWorkspaceBag"),
   readerPage: document.querySelector("main.workspace"), libraryPage: $("libraryPage"),
   libraryTitle: $("libraryTitle"),
   addLinkedPagesDialog: $("addLinkedPagesDialog"), closeAddLinkedPages: $("closeAddLinkedPages"),
@@ -140,6 +148,9 @@ const state = {
 
 let workspaces = loadWorkspaces();
 let libraryBagId = activeWorkspaceBagId(workspaces);
+let pendingMoveWorkspaceId = null;
+let pendingDeleteBagId = null;
+let bagMutationBusy = false;
 let workspaceRevision = 0;
 let persistedWorkspaces = workspaces;
 let persistenceReady = false;
@@ -287,6 +298,7 @@ function renderLibraryBagControls() {
   renderBagSelect(ui.libraryBagSelect, libraryBagId);
   ui.createWorkspaceBag.disabled = workspaceBags(workspaces).length >= MAX_WORKSPACE_BAGS;
   ui.renameWorkspaceBag.disabled = libraryBagId === MAIN_BAG_ID;
+  ui.deleteWorkspaceBag.disabled = libraryBagId === MAIN_BAG_ID;
 }
 
 function renderWorkspaceSidebar() {
@@ -1364,7 +1376,7 @@ function updateToolbar() {
 }
 
 function scheduleLastPageSave(page) {
-  if (!persistenceReady || persistenceFailed || staleExternalRevision) return;
+  if (!persistenceReady || persistenceFailed || staleExternalRevision || bagMutationBusy) return;
   const next = setWorkspaceLastPage(workspaces, page);
   if (next === workspaces) return;
   workspaces = next;
@@ -3224,6 +3236,16 @@ function buildLibraryWorkspaceCards(records) {
       badge.title = `${count} yer imi · Sayfalara git`;
       badge.addEventListener("click", () => openLibraryBookmarkModal(workspace.id));
       card.append(badge);
+      if (workspaceBags(workspaces).length > 1) {
+        const move = document.createElement("button");
+        move.type = "button";
+        move.className = "library-workspace-move";
+        move.textContent = "⇄";
+        move.title = `W${workspace.id}: Başka çantaya taşı`;
+        move.setAttribute("aria-label", move.title);
+        move.addEventListener("click", () => askMoveWorkspaceToBag(workspace.id));
+        card.append(move);
+      }
     }
     fragment.append(card);
   }
@@ -3772,6 +3794,141 @@ ui.confirmDeleteLibraryPdf.addEventListener("click", () => { void confirmDeleteL
 window.addEventListener("storage", (event) => {
   if (event.key === WORKSPACE_STORAGE_KEY && !ui.libraryPage.hidden) void refreshLibrary();
 });
+function availableTargetBags(workspace) {
+  return workspaceBags(workspaces).filter(bag => bag.id !== workspaceBagId(workspace)
+    && workspacesInBag(workspaces, bag.id).length < MAX_WORKSPACES);
+}
+
+function askMoveWorkspaceToBag(id) {
+  if (backupBusy || bagMutationBusy) return;
+  const item = workspaces.items.find(entry => entry.id === id);
+  if (!item) return;
+  pendingMoveWorkspaceId = id;
+  ui.moveWorkspaceBagSummary.textContent = `W${id} · ${item.fileName || "Boş workspace / sayfa derlemesi"}`;
+  const targets = availableTargetBags(item);
+  ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bag => {
+    const option = document.createElement("option");
+    option.value = String(bag.id);
+    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
+    return option;
+  }));
+  ui.moveWorkspaceBagTarget.disabled = !targets.length;
+  ui.confirmMoveWorkspaceBag.disabled = !targets.length;
+  ui.moveWorkspaceBagError.textContent = targets.length ? "" : "Taşımak için boş yeri olan başka bir çalışma çantası gerekli.";
+  ui.moveWorkspaceBagDialog.showModal();
+}
+
+async function flushBagMutationSaves() {
+  if (lastPageSaveTimer) {
+    clearTimeout(lastPageSaveTimer);
+    lastPageSaveTimer = 0;
+    void persistWorkspaces().catch(() => {});
+  }
+  await waitForWorkspaceSaves();
+}
+
+async function confirmMoveWorkspaceToBag() {
+  if (bagMutationBusy || backupBusy || pendingMoveWorkspaceId === null || ui.moveWorkspaceBagTarget.disabled) return;
+  const id = pendingMoveWorkspaceId;
+  const targetId = Number(ui.moveWorkspaceBagTarget.value);
+  bagMutationBusy = true;
+  ui.confirmMoveWorkspaceBag.disabled = true;
+  ui.cancelMoveWorkspaceBag.disabled = true;
+  ui.moveWorkspaceBagTarget.disabled = true;
+  ui.moveWorkspaceBagError.textContent = "";
+  try {
+    await flushBagMutationSaves();
+    const next = moveWorkspaceToBag(workspaces, id, targetId);
+    if (next === workspaces) throw new Error("Hedef çanta dolu veya artık mevcut değil.");
+    const revision = await saveWorkspaceData(next, workspaceRevision);
+    workspaces = persistedWorkspaces = next;
+    workspaceRevision = revision;
+    broadcastWorkspaceRevision();
+    renderWorkspaceSidebar();
+    ui.moveWorkspaceBagDialog.close();
+    await refreshLibrary();
+    showToast(`W${id} taşındı. PDF ve yer imleri korundu.`);
+  } catch (error) {
+    ui.moveWorkspaceBagError.textContent = error.message || "Workspace taşınamadı.";
+  } finally {
+    bagMutationBusy = false;
+    ui.confirmMoveWorkspaceBag.disabled = false;
+    ui.cancelMoveWorkspaceBag.disabled = false;
+    ui.moveWorkspaceBagTarget.disabled = false;
+  }
+}
+
+function askDeleteWorkspaceBag() {
+  if (backupBusy || bagMutationBusy) return;
+  const bag = workspaceBags(workspaces).find(item => item.id === libraryBagId);
+  const plan = workspaceBagDeletionPlan(workspaces, libraryBagId);
+  if (!bag || !plan) return;
+  pendingDeleteBagId = bag.id;
+  ui.deleteWorkspaceBagSummary.textContent =
+    `"${bag.name}" çantası: ${plan.workspaceIds.length} workspace, ${plan.pdfCount} PDF ve ${plan.noteCount} yer imi / vurgu kaydı silinecek.`;
+  const affected = new Set(plan.externalLinks.map(link => link.workspaceId)).size;
+  ui.deleteWorkspaceBagWarning.hidden = !affected;
+  ui.deleteWorkspaceBagWarning.textContent = affected
+    ? `Diğer çantalardaki ${affected} workspace'in ${plan.externalLinks.length} kaynak sayfa bağlantısı bozulacak. Bu workspace'ler ve yer imleri silinmez.`
+    : "";
+  ui.deleteWorkspaceBagAcknowledged.checked = false;
+  ui.confirmDeleteWorkspaceBag.disabled = true;
+  ui.deleteWorkspaceBagError.textContent = "";
+  ui.deleteWorkspaceBagDialog.showModal();
+}
+
+async function confirmDeleteWorkspaceBag() {
+  if (bagMutationBusy || backupBusy || pendingDeleteBagId === null || !ui.deleteWorkspaceBagAcknowledged.checked) return;
+  const bagId = pendingDeleteBagId;
+  bagMutationBusy = true;
+  ui.confirmDeleteWorkspaceBag.disabled = true;
+  ui.cancelDeleteWorkspaceBag.disabled = true;
+  ui.deleteWorkspaceBagAcknowledged.disabled = true;
+  ui.deleteWorkspaceBagError.textContent = "";
+  try {
+    await flushBagMutationSaves();
+    const previousActive = workspaces.activeId;
+    const result = await deleteWorkspaceBagData(bagId, workspaceRevision);
+    const changedReader = previousActive !== result.state.activeId;
+    if (changedReader) cancelAllWork();
+    cancelLibraryPreviews();
+    for (const id of result.deletedIds) {
+      workspaceFiles.delete(id);
+      libraryPreviewCache.delete(id);
+    }
+    workspaces = persistedWorkspaces = result.state;
+    workspaceRevision = result.revision;
+    libraryBagId = MAIN_BAG_ID;
+    broadcastWorkspaceRevision();
+    if (changedReader) applyWorkspaceView();
+    renderWorkspaceSidebar();
+    ui.deleteWorkspaceBagDialog.close();
+    await refreshLibrary();
+    if (changedReader) await restoreWorkspacePdf(workspaces.activeId);
+    showToast("Çalışma çantası ve içindeki kayıtlar silindi.");
+    void refreshIntegrityReport();
+  } catch (error) {
+    ui.deleteWorkspaceBagError.textContent = error.message || "Çanta silinemedi.";
+  } finally {
+    bagMutationBusy = false;
+    ui.cancelDeleteWorkspaceBag.disabled = false;
+    ui.deleteWorkspaceBagAcknowledged.disabled = false;
+    ui.confirmDeleteWorkspaceBag.disabled = !ui.deleteWorkspaceBagAcknowledged.checked;
+  }
+}
+
+ui.cancelMoveWorkspaceBag.addEventListener("click", () => ui.moveWorkspaceBagDialog.close());
+ui.confirmMoveWorkspaceBag.addEventListener("click", () => void confirmMoveWorkspaceToBag());
+ui.moveWorkspaceBagDialog.addEventListener("cancel", event => { if (bagMutationBusy) event.preventDefault(); });
+ui.moveWorkspaceBagDialog.addEventListener("close", () => { pendingMoveWorkspaceId = null; });
+ui.deleteWorkspaceBag.addEventListener("click", askDeleteWorkspaceBag);
+ui.cancelDeleteWorkspaceBag.addEventListener("click", () => ui.deleteWorkspaceBagDialog.close());
+ui.deleteWorkspaceBagAcknowledged.addEventListener("change", () => {
+  ui.confirmDeleteWorkspaceBag.disabled = !ui.deleteWorkspaceBagAcknowledged.checked || bagMutationBusy;
+});
+ui.confirmDeleteWorkspaceBag.addEventListener("click", () => void confirmDeleteWorkspaceBag());
+ui.deleteWorkspaceBagDialog.addEventListener("cancel", event => { if (bagMutationBusy) event.preventDefault(); });
+ui.deleteWorkspaceBagDialog.addEventListener("close", () => { pendingDeleteBagId = null; });
 ui.libraryBagSelect.addEventListener("change", () => {
   libraryBagId = Number(ui.libraryBagSelect.value);
   void refreshLibrary();
