@@ -1,5 +1,40 @@
 export const WORKSPACE_STORAGE_KEY = "pdf-viewer-workspaces-v1";
-export const MAX_WORKSPACES = 20;
+export const MAX_WORKSPACES = 20; // per bag
+export const MAX_WORKSPACE_BAGS = 20;
+export const MAIN_BAG_ID = 0;
+const MAIN_BAG = Object.freeze({ id: MAIN_BAG_ID, name: "Ana çalışma çantası" });
+
+export function workspaceBags(state) {
+  return [MAIN_BAG, ...(state.bags || [])];
+}
+
+export function workspaceBagId(item) {
+  return item?.bagId ?? MAIN_BAG_ID;
+}
+
+export function activeWorkspaceBagId(state) {
+  return workspaceBagId(activeWorkspace(state));
+}
+
+export function workspacesInBag(state, bagId = activeWorkspaceBagId(state)) {
+  return state.items.filter(item => workspaceBagId(item) === bagId);
+}
+
+/** Bag IDs and workspace IDs are never recycled. The main bag is implicit for legacy data. */
+export function addWorkspaceBag(state, name) {
+  const trimmed = String(name || "").trim().slice(0, 60);
+  if (!trimmed || workspaceBags(state).length >= MAX_WORKSPACE_BAGS) return state;
+  const id = state.nextId;
+  const next = { ...state, bags: [...(state.bags || []), { id, name: trimmed }] };
+  // Keep the current reader active until the user explicitly opens a workspace.
+  return { ...addWorkspace(next, id), activeId: state.activeId };
+}
+
+export function renameWorkspaceBag(state, id, name) {
+  const trimmed = String(name || "").trim().slice(0, 60);
+  if (!trimmed || id === MAIN_BAG_ID || !state.bags?.some(bag => bag.id === id)) return state;
+  return { ...state, bags: state.bags.map(bag => bag.id === id ? { ...bag, name: trimmed } : bag) };
+}
 export const MAX_LINKED_PAGES = 100;
 export const MAX_SAVED_TEXTS = 100;
 export const MAX_TEXT_LENGTH = 10000;
@@ -88,10 +123,22 @@ export function readWorkspaces(serialized) {
   try {
     const parsed = JSON.parse(serialized);
     if (!parsed || !Array.isArray(parsed.items)) return initialWorkspaces();
+    const bags = [];
+    const bagIds = new Set([MAIN_BAG_ID]);
+    for (const bag of Array.isArray(parsed.bags) ? parsed.bags.slice(0, MAX_WORKSPACE_BAGS - 1) : []) {
+      if (!Number.isSafeInteger(bag?.id) || bag.id < 1 || bagIds.has(bag.id)
+        || typeof bag.name !== "string" || !bag.name.trim()) continue;
+      bagIds.add(bag.id);
+      bags.push({ id: bag.id, name: bag.name.trim().slice(0, 60) });
+    }
     const seen = new Set();
+    const counts = new Map();
     const items = [];
-    for (const item of parsed.items.slice(0, MAX_WORKSPACES)) {
+    for (const item of parsed.items.slice(0, MAX_WORKSPACES * bagIds.size)) {
       if (!Number.isSafeInteger(item?.id) || item.id < 1 || seen.has(item.id)) continue;
+      const bagId = workspaceBagId(item);
+      if (!bagIds.has(bagId) || (counts.get(bagId) || 0) >= MAX_WORKSPACES) continue;
+      counts.set(bagId, (counts.get(bagId) || 0) + 1);
       seen.add(item.id);
       const notes = Array.isArray(item.notes) ? item.notes.slice(-MAX_SAVED_TEXTS)
         .filter((note) => note && (note.kind === "page"
@@ -108,6 +155,7 @@ export function readWorkspaces(serialized) {
         })) : [];
       items.push({
         id: item.id,
+        ...(bagId !== MAIN_BAG_ID ? { bagId } : {}),
         name: typeof item.name === "string" && item.name.trim() ? item.name.slice(0, 60) : `Workspace ${item.id}`,
         fileName: typeof item.fileName === "string" ? item.fileName.slice(0, 255) : "",
         notes,
@@ -123,8 +171,9 @@ export function readWorkspaces(serialized) {
       });
     }
     if (!items.length) return initialWorkspaces();
-    const maxId = Math.max(...items.map((item) => item.id));
+    const maxId = Math.max(...items.map((item) => item.id), ...bags.map(bag => bag.id));
     return {
+      ...(bags.length ? { bags } : {}),
       activeId: items.some((item) => item.id === parsed.activeId) ? parsed.activeId : items[0].id,
       nextId: Math.max(maxId + 1, Number.isSafeInteger(parsed.nextId) ? parsed.nextId : 1),
       items,
@@ -138,14 +187,15 @@ export function activeWorkspace(state) {
   return state.items.find((item) => item.id === state.activeId);
 }
 
-export function addWorkspace(state) {
-  if (state.items.length >= MAX_WORKSPACES) return state;
+export function addWorkspace(state, bagId = activeWorkspaceBagId(state)) {
+  if (!workspaceBags(state).some(bag => bag.id === bagId)
+    || workspacesInBag(state, bagId).length >= MAX_WORKSPACES) return state;
   const id = state.nextId;
   return {
     ...state,
     activeId: id,
     nextId: id + 1,
-    items: [...state.items, { id, name: `Workspace ${id}`, mode: "empty", fileName: "", notes: [], bookmarkOrder: [], linkedPages: [], lastPage: 1, view: { ...DEFAULT_WORKSPACE_VIEW } }],
+    items: [...state.items, { id, ...(bagId !== MAIN_BAG_ID ? { bagId } : {}), name: `Workspace ${id}`, mode: "empty", fileName: "", notes: [], bookmarkOrder: [], linkedPages: [], lastPage: 1, view: { ...DEFAULT_WORKSPACE_VIEW } }],
   };
 }
 
@@ -268,15 +318,18 @@ export function clearActiveWorkspace(state) {
 }
 
 export function removeWorkspace(state, id) {
-  if (!state.items.some((item) => item.id === id)) return state;
-  if (state.items.length === 1) {
-    return { ...state, items: [{ ...state.items[0], fileName: "", mode: "empty", notes: [], bookmarkOrder: [], linkedPages: [], lastPage: 1, view: { ...DEFAULT_WORKSPACE_VIEW } }] };
+  const target = state.items.find(item => item.id === id);
+  if (!target) return state;
+  const bagItems = workspacesInBag(state, workspaceBagId(target));
+  if (bagItems.length === 1) {
+    return { ...state, items: state.items.map(item => item.id === id
+      ? { ...item, fileName: "", mode: "empty", notes: [], bookmarkOrder: [], linkedPages: [], lastPage: 1, view: { ...DEFAULT_WORKSPACE_VIEW } } : item) };
   }
   const items = state.items.filter((item) => item.id !== id);
   return {
     ...state,
     items,
-    activeId: state.activeId === id ? items[0].id : state.activeId,
+    activeId: state.activeId === id ? bagItems.find(item => item.id !== id).id : state.activeId,
   };
 }
 
