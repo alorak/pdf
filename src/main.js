@@ -5,6 +5,8 @@ import { clampPage, clampScale, chooseDeviceScale, fitScale, MIN_SCALE, MAX_SCAL
 import {
   WORKSPACE_STORAGE_KEY, MAX_WORKSPACES, MAX_SAVED_TEXTS,
   initialWorkspaces, readWorkspaces, activeWorkspace, addWorkspace, switchWorkspace,
+  workspaceBags, activeWorkspaceBagId, workspacesInBag, addWorkspaceBag, renameWorkspaceBag,
+  MAIN_BAG_ID, MAX_WORKSPACE_BAGS,
   setWorkspaceFile, clearActiveWorkspace, removeWorkspace, saveSelectedText, savePageBookmark,
   removeSelectedText, removePageBookmarks, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
   reorderBookmarkedPage, moveBookmarkedPage, MAX_HIGHLIGHT_RECTS,
@@ -50,6 +52,8 @@ const ui = {
   sidebarBackdrop: $("sidebarBackdrop"), closeSidebar: $("closeSidebar"),
   workspaceList: $("workspaceList"), workspaceCount: $("workspaceCount"),
   createWorkspace: $("createWorkspace"), openLibrary: $("openLibrary"),
+  sidebarBagSelect: $("sidebarBagSelect"), libraryBagSelect: $("libraryBagSelect"),
+  createWorkspaceBag: $("createWorkspaceBag"), renameWorkspaceBag: $("renameWorkspaceBag"),
   readerPage: document.querySelector("main.workspace"), libraryPage: $("libraryPage"),
   libraryTitle: $("libraryTitle"),
   addLinkedPagesDialog: $("addLinkedPagesDialog"), closeAddLinkedPages: $("closeAddLinkedPages"),
@@ -135,6 +139,7 @@ const state = {
 };
 
 let workspaces = loadWorkspaces();
+let libraryBagId = activeWorkspaceBagId(workspaces);
 let workspaceRevision = 0;
 let persistedWorkspaces = workspaces;
 let persistenceReady = false;
@@ -264,6 +269,26 @@ function workspaceDisplayName(item) {
   return `W${item.id}`;
 }
 
+function renderBagSelect(select, selectedId) {
+  const options = workspaceBags(workspaces).map(bag => {
+    const option = document.createElement("option");
+    option.value = String(bag.id);
+    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
+    return option;
+  });
+  select.replaceChildren(...options);
+  select.value = String(selectedId);
+}
+
+function renderLibraryBagControls() {
+  if (!workspaceBags(workspaces).some(bag => bag.id === libraryBagId)) {
+    libraryBagId = activeWorkspaceBagId(workspaces);
+  }
+  renderBagSelect(ui.libraryBagSelect, libraryBagId);
+  ui.createWorkspaceBag.disabled = workspaceBags(workspaces).length >= MAX_WORKSPACE_BAGS;
+  ui.renameWorkspaceBag.disabled = libraryBagId === MAIN_BAG_ID;
+}
+
 function renderWorkspaceSidebar() {
   const active = activeWorkspace(workspaces);
   ui.activeWorkspaceLabel.textContent = workspaceDisplayName(active);
@@ -281,12 +306,14 @@ function renderWorkspaceSidebar() {
     ui.emptyDescription.textContent = "Bilgisayarından PDF açabilir veya başka workspace'lerden sayfa seçebilirsin.";
     ui.emptyDropHint.hidden = false;
   }
-  ui.workspaceCount.textContent = `${workspaces.items.length} / ${MAX_WORKSPACES}`;
-  ui.createWorkspace.disabled = workspaces.items.length >= MAX_WORKSPACES;
+  const bagItems = workspacesInBag(workspaces);
+  renderBagSelect(ui.sidebarBagSelect, activeWorkspaceBagId(workspaces));
+  ui.workspaceCount.textContent = `${bagItems.length} / ${MAX_WORKSPACES}`;
+  ui.createWorkspace.disabled = bagItems.length >= MAX_WORKSPACES;
   ui.createWorkspace.title = ui.createWorkspace.disabled ? `En fazla ${MAX_WORKSPACES} workspace oluşturulabilir` : "Yeni çalışma alanı";
   updateThumbnailFilter();
   ui.workspaceList.replaceChildren();
-  for (const item of workspaces.items) {
+  for (const item of bagItems) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "workspace-choice" + (item.id === workspaces.activeId ? " active" : "");
@@ -2858,6 +2885,7 @@ function closeLibrary() {
 }
 
 function openLibraryPage() {
+  libraryBagId = activeWorkspaceBagId(workspaces);
   closeSidebar();
   ui.readerPage.hidden = true;
   ui.libraryPage.hidden = false;
@@ -2869,7 +2897,8 @@ function openLibraryPage() {
 }
 
 function createWorkspaceFromLibrary() {
-  const next = addWorkspace(workspaces);
+  try { ensureWritable(); } catch (error) { showToast(error.message); return; }
+  const next = addWorkspace(workspaces, libraryBagId);
   if (next === workspaces) return;
   cancelAllWork();
   workspaces = next;
@@ -3108,9 +3137,10 @@ function buildLibraryWorkspaceCards(records) {
     .map((record) => [record.workspaceId, record]));
   const previews = [];
   const fragment = document.createDocumentFragment();
-  ui.libraryWorkspaceCount.textContent = `${workspaces.items.length} / ${MAX_WORKSPACES}`;
+  renderLibraryBagControls();
+  ui.libraryWorkspaceCount.textContent = `${workspacesInBag(workspaces, libraryBagId).length} / ${MAX_WORKSPACES}`;
 
-  for (const slot of libraryWorkspaceSlots(workspaces, MAX_WORKSPACES)) {
+  for (const slot of libraryWorkspaceSlots(workspaces, MAX_WORKSPACES, libraryBagId)) {
     const { workspace } = slot;
     const record = workspace ? byWorkspace.get(workspace.id) : null;
     const card = document.createElement("div");
@@ -3702,6 +3732,7 @@ ui.backupFile.addEventListener("change", async () => {
     const revision = await restoreWorkspaceBackup(parsed, workspaceRevision);
     cancelAllWork();
     workspaces = parsed.state;
+    libraryBagId = activeWorkspaceBagId(workspaces);
     persistedWorkspaces = parsed.state;
     workspaceRevision = revision;
     workspaceFiles.clear();
@@ -3740,6 +3771,43 @@ ui.deleteLibraryPdfDialog.addEventListener("close", () => { pendingLibraryDeleti
 ui.confirmDeleteLibraryPdf.addEventListener("click", () => { void confirmDeleteLibraryPdf(); });
 window.addEventListener("storage", (event) => {
   if (event.key === WORKSPACE_STORAGE_KEY && !ui.libraryPage.hidden) void refreshLibrary();
+});
+ui.libraryBagSelect.addEventListener("change", () => {
+  libraryBagId = Number(ui.libraryBagSelect.value);
+  void refreshLibrary();
+});
+ui.sidebarBagSelect.addEventListener("change", () => {
+  const target = workspacesInBag(workspaces, Number(ui.sidebarBagSelect.value))[0];
+  if (target) changeWorkspace(target.id);
+  else renderWorkspaceSidebar();
+});
+ui.createWorkspaceBag.addEventListener("click", async () => {
+  if (backupBusy) return;
+  const name = window.prompt("Yeni çalışma çantasının adı", "Çalışma çantası " + workspaceBags(workspaces).length);
+  if (!name?.trim()) return;
+  try {
+    await waitForWorkspaceSaves();
+    const next = addWorkspaceBag(workspaces, name);
+    if (next === workspaces) return;
+    const id = next.bags.at(-1).id;
+    updateWorkspaces(next);
+    await waitForWorkspaceSaves();
+    libraryBagId = id;
+    await refreshLibrary();
+  } catch (error) { showToast(error.message); }
+});
+ui.renameWorkspaceBag.addEventListener("click", async () => {
+  if (backupBusy) return;
+  const bag = workspaceBags(workspaces).find(item => item.id === libraryBagId);
+  if (!bag || bag.id === MAIN_BAG_ID) return;
+  const name = window.prompt("Çalışma çantasının yeni adı", bag.name);
+  if (!name?.trim()) return;
+  try {
+    await waitForWorkspaceSaves();
+    updateWorkspaces(renameWorkspaceBag(workspaces, bag.id, name));
+    await waitForWorkspaceSaves();
+    await refreshLibrary();
+  } catch (error) { showToast(error.message); }
 });
 ui.createWorkspace.addEventListener("click", () => {
   const next = addWorkspace(workspaces);
