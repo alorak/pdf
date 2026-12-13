@@ -35,6 +35,55 @@ export function renameWorkspaceBag(state, id, name) {
   if (!trimmed || id === MAIN_BAG_ID || !state.bags?.some(bag => bag.id === id)) return state;
   return { ...state, bags: state.bags.map(bag => bag.id === id ? { ...bag, name: trimmed } : bag) };
 }
+/** Move metadata only: PDF keys, notes, view state and source references retain their identity. */
+export function moveWorkspaceToBag(state, workspaceId, targetBagId) {
+  const item = state.items.find(entry => entry.id === workspaceId);
+  if (!item || workspaceBagId(item) === targetBagId
+    || !workspaceBags(state).some(bag => bag.id === targetBagId)
+    || workspacesInBag(state, targetBagId).length >= MAX_WORKSPACES) return state;
+  const sourceBagId = workspaceBagId(item);
+  const moved = { ...item };
+  if (targetBagId === MAIN_BAG_ID) delete moved.bagId;
+  else moved.bagId = targetBagId;
+  let next = { ...state, items: state.items.map(entry => entry.id === workspaceId ? moved : entry) };
+  // Keep every bag navigable without reusing the moved workspace's ID.
+  if (!workspacesInBag(next, sourceBagId).length) {
+    next = { ...addWorkspace(next, sourceBagId), activeId: state.activeId };
+  }
+  return next;
+}
+
+/** Preview the exact deletion scope and surviving links that would lose their source. */
+export function workspaceBagDeletionPlan(state, bagId) {
+  if (bagId === MAIN_BAG_ID || !state.bags?.some(bag => bag.id === bagId)) return null;
+  const items = workspacesInBag(state, bagId);
+  const ids = new Set(items.map(item => item.id));
+  const externalLinks = state.items.filter(item => !ids.has(item.id)).flatMap(item =>
+    (item.linkedPages || []).filter(link => ids.has(link.sourceWorkspaceId))
+      .map(link => ({ workspaceId: item.id, sourceWorkspaceId: link.sourceWorkspaceId, page: link.page })));
+  return { workspaceIds: [...ids], pdfCount: items.filter(item => item.fileName).length,
+    noteCount: items.reduce((sum, item) => sum + item.notes.length, 0), externalLinks };
+}
+
+/** Preserve surviving workspace metadata, even when it contains stale source links. */
+export function removeWorkspaceBag(state, bagId) {
+  const plan = workspaceBagDeletionPlan(state, bagId);
+  if (!plan) return state;
+  const ids = new Set(plan.workspaceIds);
+  const items = state.items.filter(item => !ids.has(item.id));
+  const bags = state.bags.filter(bag => bag.id !== bagId);
+  const next = { ...state, items };
+  if (bags.length) next.bags = bags;
+  else delete next.bags;
+  // A valid state always has a main workspace. Repair a missing one defensively.
+  if (!workspacesInBag(next, MAIN_BAG_ID).length) {
+    const repaired = addWorkspace(next, MAIN_BAG_ID);
+    return { ...repaired, activeId: ids.has(state.activeId) ? repaired.activeId : state.activeId };
+  }
+  if (ids.has(state.activeId)) next.activeId = workspacesInBag(next, MAIN_BAG_ID)[0].id;
+  return next;
+}
+
 export const MAX_LINKED_PAGES = 100;
 export const MAX_SAVED_TEXTS = 100;
 export const MAX_TEXT_LENGTH = 10000;
