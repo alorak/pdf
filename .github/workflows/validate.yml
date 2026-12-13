@@ -70,6 +70,12 @@ jobs:
         env:
           P2_STRESS_PAGES: "100"
         run: npm run test:stress:capacity
+      # Keep the previously failing large file path under PR validation,
+      # rather than waiting for the next scheduled full baseline.
+      - name: P2.5 large raster PDF regression (128 pages)
+        env:
+          P2_IMAGE_PROFILE: full
+        run: npm run test:stress:capacity -- --grep "P2.5 raster scan desktop: full"
       - name: P2 search/navigation smoke (100 pages)
         env:
           P2_STRESS_PROFILE: smoke
