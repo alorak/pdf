@@ -78,3 +78,36 @@ test("Library new slot creates an empty workspace and allows both import paths",
   });
   expect(state.items.find(item => item.id === 2)?.fileName).toBe("");
 });
+
+test("Library bags show independent grids and survive reload", async ({ page }) => {
+  await page.goto("");
+  await expect(page.locator("#emptyOpenButton")).toBeVisible();
+  await openLibrary(page);
+  const cards = page.locator("#libraryWorkspaceGrid .library-workspace-select");
+  await expect(cards).toHaveCount(20);
+  page.once("dialog", dialog => dialog.accept("Research"));
+  await page.locator("#createWorkspaceBag").click();
+  await expect(page.locator("#libraryBagSelect")).toHaveValue("2");
+  await expect(page.locator("#libraryWorkspaceCount")).toHaveText("1 / 20");
+  await expect(cards).toHaveCount(20);
+  await expect(cards.first()).toHaveAttribute("aria-label", /^W2:/);
+  await page.locator("#libraryBagSelect").selectOption("0");
+  await expect(cards.first()).toHaveAttribute("aria-label", /^W1:/);
+  await page.locator("#libraryBagSelect").selectOption("2");
+  await expect(cards.first()).toHaveAttribute("aria-label", /^W2:/);
+  await cards.nth(1).click();
+  await expect(page.locator("#activeWorkspaceLabel")).toHaveText("W3");
+  await expect.poll(async () => page.evaluate(async () => {
+    const { readWorkspaceData } = await import("/pdf/src/workspace-data.js");
+    return (await readWorkspaceData()).state.items.length;
+  })).toBe(3);
+  await page.reload();
+  await expect(page.locator("#activeWorkspaceLabel")).toHaveText("W3");
+  await openLibrary(page);
+  await expect(page.locator("#libraryBagSelect")).toHaveValue("2");
+  await expect(page.locator("#libraryWorkspaceCount")).toHaveText("2 / 20");
+  await expect(cards).toHaveCount(20);
+  await page.locator("#libraryBagSelect").selectOption("0");
+  await expect(page.locator("#libraryWorkspaceCount")).toHaveText("1 / 20");
+  await expect(cards.first()).toHaveAttribute("aria-label", /^W1:/);
+});
