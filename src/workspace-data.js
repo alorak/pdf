@@ -186,7 +186,7 @@ export async function createWorkspaceBackup(state, pdfRecords) {
     parts.push(record.blob);
     offset += size;
   }
-  const manifest = { version: 1, createdAt: new Date().toISOString(),
+  const manifest = { version: state.bags?.length ? 2 : 1, createdAt: new Date().toISOString(),
     state: readWorkspaces(JSON.stringify(state)), pdfs: entries };
   const bytes = encoder.encode(JSON.stringify(manifest));
   if (bytes.length > MAX_MANIFEST) throw new Error("Yedek manifesti boyut sınırını aşıyor");
@@ -205,7 +205,7 @@ export async function parseWorkspaceBackup(blob) {
   let manifest;
   try { manifest = JSON.parse(decoder.decode(await blob.slice(12, 12 + manifestLength).arrayBuffer())); }
   catch { throw new Error("Yedek manifesti okunamıyor"); }
-  if (manifest.version !== 1 || !Array.isArray(manifest.pdfs) || !manifest.state?.items) {
+  if (![1, 2].includes(manifest.version) || !Array.isArray(manifest.pdfs) || !Array.isArray(manifest.state?.items)) {
     throw new Error("Desteklenmeyen yedek sürümü");
   }
   const ids = new Set();
@@ -232,7 +232,9 @@ export async function parseWorkspaceBackup(blob) {
   }
   if (start + nextOffset !== blob.size) throw new Error("Yedekte beklenmeyen ek veri var");
   const state = readWorkspaces(JSON.stringify(manifest.state));
-  if (state.items.length !== manifest.state.items.length) throw new Error("Yedekte geçersiz workspace kayıtları var");
+  if (state.items.length !== manifest.state.items.length ||
+    (state.bags?.length || 0) !== (manifest.state.bags?.length || 0) ||
+    (manifest.version === 1 && state.bags?.length)) throw new Error("Yedekte geçersiz workspace veya çalışma çantası kayıtları var");
   return { state, records, createdAt: manifest.createdAt };
 }
 
