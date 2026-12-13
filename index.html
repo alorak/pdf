@@ -205,6 +205,12 @@
             <p id="backupStatus" role="status" aria-live="polite">PDF'ler, yer imleri, vurgular ve sayfa bağlantıları tek yedek dosyasına alınır.</p>
             <p id="integrityStatus" role="status" aria-live="polite"></p>
           </section>
+          <section class="library-bag-controls" aria-label="Çalışma çantaları">
+            <label for="libraryBagSelect">Çalışma çantası</label>
+            <select id="libraryBagSelect" class="bag-select"></select>
+            <button id="createWorkspaceBag" class="secondary-button" type="button">+ Yeni çalışma çantası</button>
+            <button id="renameWorkspaceBag" class="secondary-button" type="button">Adını değiştir</button>
+          </section>
           <div class="library-section-title">
             <h2>Workspace'ler <span id="libraryWorkspaceCount" class="library-count">0 / 20</span></h2>
           </div>
@@ -226,6 +232,8 @@
         <button id="closeSidebar" class="icon-button" type="button" aria-label="Menüyü kapat">✕</button>
       </div>
       <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+      <label class="sidebar-bag-label" for="sidebarBagSelect">Çalışma çantası</label>
+      <select id="sidebarBagSelect" class="bag-select"></select>
       <div class="sidebar-section-heading"><span>Çalışma alanların</span><span id="workspaceCount">1 / 20</span></div>
       <div id="workspaceList" class="workspace-list" aria-label="Çalışma alanı seç"></div>
       <button id="createWorkspace" class="create-workspace" type="button"><span aria-hidden="true">＋</span> Yeni workspace</button>
