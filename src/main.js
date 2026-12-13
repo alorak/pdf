@@ -3888,8 +3888,10 @@ async function confirmDeleteWorkspaceBag() {
   try {
     await flushBagMutationSaves();
     const previousActive = workspaces.activeId;
+    const plan = workspaceBagDeletionPlan(workspaces, bagId);
     const result = await deleteWorkspaceBagData(bagId, workspaceRevision);
-    const changedReader = previousActive !== result.state.activeId;
+    const changedReader = previousActive !== result.state.activeId
+      || plan?.externalLinks.some(link => link.workspaceId === previousActive);
     if (changedReader) cancelAllWork();
     cancelLibraryPreviews();
     for (const id of result.deletedIds) {
