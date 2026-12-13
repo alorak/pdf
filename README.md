@@ -124,7 +124,7 @@ Statik çıktı `dist/` klasöründedir. ES module ve worker güvenlik kısıtla
 
 ## GitHub Pages
 
-`.github/workflows/pages.yml` testleri çalıştırır ve Pages'e dağıtımı **yalnızca PR birleştirilince** (ya da elle başlatılınca) yapar; güvenilir `main` branch'ini kullanır. Depoda Settings → Pages → Build and deployment → Source: **GitHub Actions** seçilmelidir. Çıktı yolu `/pdf/` olarak ayarlanmıştır.
+`.github/workflows/pages.yml` testleri çalıştırır ve Pages'e dağıtımı `main` branch'ine yapılan push ile (PR birleştirme dahil) veya `main` üzerinden elle başlatıldığında yapar. Build tetikleyen commit SHA'sını kullanır; Pages yazma ve OIDC yetkileri yalnızca başarılı build sonrasındaki deploy job'ına verilir. Yalnızca PR birleştirmeleriyle otomatik yayın isteniyorsa `main` için doğrudan push'u engelleyen branch protection/ruleset yapılandırılmalıdır. Depoda Settings → Pages → Build and deployment → Source: **GitHub Actions** seçilmelidir. Çıktı yolu `/pdf/` olarak ayarlanmıştır.
 
 ### Yayında CSS/JS görünmüyorsa
 
