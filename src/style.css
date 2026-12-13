@@ -1042,3 +1042,10 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: .01ms !important; }
 }
+
+/* Workspace bags */
+.library-bag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 0; }
+.library-bag-controls label, .sidebar-bag-label { font-size: 12px; font-weight: 700; }
+.bag-select { max-width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #b7c3d5; border-radius: 8px; font: inherit; color: inherit; background: transparent; color-scheme: light dark; }
+.library-bag-controls .bag-select { flex: 0 1 260px; }
+.workspace-sidebar .bag-select { width: 100%; margin-bottom: 8px; }
