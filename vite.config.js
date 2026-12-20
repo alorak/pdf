@@ -57,5 +57,10 @@ export default defineConfig({
   base: "/pdf/",
   plugins: [pdfjsResources()],
   worker: { format: "es" },
+  // The PDF.js worker is only imported dynamically from pdf-worker-bootstrap.mjs,
+  // which Vite's startup dependency scan does not crawl. Without this, the dev
+  // server discovers it when the first PDF opens, re-optimizes and force-reloads
+  // the page, discarding that PDF (the nightly 128-page P2.5 scan test runs first).
+  optimizeDeps: { include: ["pdfjs-dist/build/pdf.worker.min.mjs"] },
   build: { target: "es2022" },
 });
