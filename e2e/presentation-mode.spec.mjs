@@ -28,16 +28,24 @@ async function expectSlide(page, number) {
   await expect(stage.locator("canvas")).toHaveCount(1);
   await expect(stage.locator("canvas")).toHaveAttribute("aria-label", "Slayt " + number + " / 3");
   await expect(stage).toHaveAttribute("aria-busy", "false");
-  const dimensions = await stage.evaluate(el => {
-    const canvas = el.querySelector("canvas");
-    const r = canvas.getBoundingClientRect(), s = el.getBoundingClientRect();
-    return { width: r.width, height: r.height, stageWidth: s.width, stageHeight: s.height,
-      inside: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 };
-  });
-  expect(dimensions.inside).toBe(true);
-  expect(Math.abs(dimensions.width / dimensions.height - 16 / 9)).toBeLessThan(0.01);
-  expect(Math.min(Math.abs(dimensions.width - dimensions.stageWidth),
-    Math.abs(dimensions.height - dimensions.stageHeight))).toBeLessThan(2);
+  // A viewport resize re-renders through ResizeObserver + requestAnimationFrame.
+  // Until that frame runs, the previous slide canvas is still attached with the
+  // same label and aria-busy="false", so measure until the settled layout holds.
+  await expect(async () => {
+    const dimensions = await stage.evaluate(el => {
+      const canvas = el.querySelector("canvas");
+      const r = canvas.getBoundingClientRect(), s = el.getBoundingClientRect();
+      return { width: r.width, height: r.height, stageWidth: s.width, stageHeight: s.height,
+        label: canvas.getAttribute("aria-label"), busy: el.getAttribute("aria-busy"),
+        inside: r.left >= s.left - 1 && r.right <= s.right + 1 && r.top >= s.top - 1 && r.bottom <= s.bottom + 1 };
+    });
+    expect(dimensions.label).toBe("Slayt " + number + " / 3");
+    expect(dimensions.busy).toBe("false");
+    expect(dimensions.inside).toBe(true);
+    expect(Math.abs(dimensions.width / dimensions.height - 16 / 9)).toBeLessThan(0.01);
+    expect(Math.min(Math.abs(dimensions.width - dimensions.stageWidth),
+      Math.abs(dimensions.height - dimensions.stageHeight))).toBeLessThan(2);
+  }).toPass({ timeout: 10_000 });
 }
 
 test("confirmation, landscape containment, navigation and exit preserve reader view", async ({ page }) => {
