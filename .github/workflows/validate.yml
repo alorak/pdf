@@ -75,7 +75,7 @@ jobs:
       - name: P2.5 large raster PDF regression (128 pages)
         env:
           P2_IMAGE_PROFILE: full
-        run: npm run test:stress:capacity -- --grep "P2.5 raster scan desktop: full"
+        run: 'npm run test:stress:capacity -- --grep "P2.5 raster scan desktop: full"'
       - name: P2 search/navigation smoke (100 pages)
         env:
           P2_STRESS_PROFILE: smoke
