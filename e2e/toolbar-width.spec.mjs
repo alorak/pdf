@@ -44,3 +44,48 @@ test("the logo and the file name keep the normal pointer", async ({ page }) => {
   }
   await expect(page.locator("#menuButton")).toHaveCSS("cursor", "pointer");
 });
+
+test("the page field is ready for a new number and highlights itself, not the text", async ({ page }) => {
+  await page.goto("");
+  await expect(page.locator("#emptyOpenButton")).toBeVisible();
+  await page.locator("#fileInput").setInputFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(12)) });
+  await expect(page.locator("#pageTotal")).toHaveText("12");
+  await page.locator("#pageInput").click();
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector("#pageInput"), "::selection").backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.type("7");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#pageInput")).toHaveValue("7");
+  await expect(page.locator("#pageInput")).not.toBeFocused();
+});
+
+test("the fit menu takes a custom zoom, also where the toolbar has no room for zoom", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 700 });
+  await page.goto("");
+  await expect(page.locator("#emptyOpenButton")).toBeVisible();
+  await page.locator("#fileInput").setInputFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(3)) });
+  await expect(page.locator("#pageTotal")).toHaveText("3");
+  await expect(page.locator("#zoomInput")).toBeHidden();
+  const menu = page.locator("#fitMenu"), input = page.locator("#customZoomInput"), row = page.locator("#customZoom");
+  await page.locator("#fitMenuButton").click();
+  await expect(row).not.toHaveClass(/is-selected/);
+  await input.click();
+  await page.keyboard.type("135");
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(page.locator("#zoomInput")).toHaveValue("135");
+  await page.locator("#fitMenuButton").click();
+  await expect(row).toHaveClass(/is-selected/);
+  await expect(input).toBeFocused();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(page.locator("#zoomInput")).toHaveValue("135");
+  await page.locator("#fitMenuButton").click();
+  await input.fill("");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#zoomInput")).toHaveValue("135");
+  await page.locator("#fitMenuButton").click();
+  await page.locator('[data-fit="page"]').click();
+  await page.locator("#fitMenuButton").click();
+  await expect(row).not.toHaveClass(/is-selected/);
+});

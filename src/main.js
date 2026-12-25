@@ -128,6 +128,7 @@ const ui = {
   prev: $("prevPage"), next: $("nextPage"),
   pageInput: $("pageInput"), pageTotal: $("pageTotal"), zoomOut: $("zoomOut"),
   zoomIn: $("zoomIn"), zoomRange: $("zoomRange"), zoomInput: $("zoomInput"),
+  customZoom: $("customZoom"), customZoomInput: $("customZoomInput"),
   fitTrigger: $("fitMenuButton"), fitMenu: $("fitMenu"),
   fitButtons: [...document.querySelectorAll("[data-fit]")],
   direction: $("directionButton"), directionMenu: $("directionMenu"),
@@ -1470,7 +1471,7 @@ function updateToolbar() {
   const hasDoc = Boolean(state.doc);
   ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
   ui.printButton.disabled = ui.presentationButton.disabled;
-  [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
+  [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput, ui.customZoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
   ui.prev.disabled = !hasDoc || shownIndex <= 0;
@@ -1484,6 +1485,8 @@ function updateToolbar() {
   syncPageFieldWidth();
   ui.pageTotal.textContent = String(state.pageCount);
   ui.zoomInput.value = String(Math.round(state.scale * 100));
+  ui.customZoomInput.value = ui.zoomInput.value;
+  ui.customZoom.classList.toggle("is-selected", hasDoc && state.fit === "custom");
   ui.zoomRange.value = String(Math.round(state.scale * 100));
   const fitLabels = { width: t("Genişliğe sığdır"), height: t("Yüksekliğe sığdır"), page: t("Tamamını sığdır"), custom: t("Özel yakınlaştırma") };
   ui.fitTrigger.title = t("Sığdırma: {0}", fitLabels[state.fit] || fitLabels.custom);
@@ -1715,7 +1718,7 @@ function toggleViewMenu(trigger, panel) {
   const bounds = trigger.getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - panel.offsetWidth - 8))}px`;
   panel.style.top = `${bounds.bottom + 7}px`;
-  (panel.querySelector('[aria-pressed="true"]') || panel.querySelector("button"))?.focus({ preventScroll: true });
+  (panel.querySelector('.is-selected input, [aria-pressed="true"]') || panel.querySelector("button"))?.focus({ preventScroll: true });
 }
 
 function setOutlineVisible(visible) {
@@ -4248,6 +4251,10 @@ document.addEventListener("pointerdown", (event) => {
 ui.prev.addEventListener("click", () => goToPage(stepVisiblePage(-1)));
 ui.next.addEventListener("click", () => goToPage(stepVisiblePage(1)));
 ui.pageInput.addEventListener("input", syncPageFieldWidth);
+// A new number replaces the old one, however the field was entered.
+for (const input of [ui.pageInput, ui.zoomInput, ui.customZoomInput]) {
+  for (const type of ["focus", "click"]) input.addEventListener(type, () => input.select());
+}
 ui.pageInput.addEventListener("change", () => goToPage(ui.pageInput.value));
 ui.pageInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") { goToPage(ui.pageInput.value); ui.pageInput.blur(); }
@@ -4258,6 +4265,16 @@ ui.zoomRange.addEventListener("input", () => setScale(Number(ui.zoomRange.value)
 ui.zoomInput.addEventListener("change", () => setScale(Number(ui.zoomInput.value) / 100));
 ui.zoomInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") { setScale(Number(ui.zoomInput.value) / 100); ui.zoomInput.blur(); }
+});
+const applyCustomZoom = () => {
+  const percent = Number(ui.customZoomInput.value);
+  if (percent > 0) setScale(percent / 100);
+  updateToolbar(); // An empty or out of range number shows the real one again.
+};
+ui.customZoomInput.addEventListener("change", applyCustomZoom);
+ui.customZoomInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); applyCustomZoom(); closeViewMenu(true); }
+  if (event.key === "Escape") updateToolbar(); // Leaving the field must not apply a half-typed number.
 });
 const viewMenus = [
   [ui.fitTrigger, ui.fitMenu],

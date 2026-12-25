@@ -124,6 +124,11 @@ button, input, dialog { color: inherit; }
 .page-field, .zoom-field { height: 34px; display: flex; align-items: center; border: 1px solid var(--border, #e3e8f1); background: var(--surface-2, #f8fafd); border-radius: 7px; padding: 0 8px; font-size: 12px; }
 .page-field { gap: 4px; width: max-content; min-width: 0; flex: 0 0 auto; justify-content: center; padding: 0 7px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .page-field input { width: 2ch; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; appearance: textfield; }
+/* The field shows that it is being edited, not a block behind the number. */
+.page-field, .zoom-field { transition: border-color .15s, box-shadow .15s, background-color .15s; }
+.page-field:focus-within, .zoom-field:focus-within { border-color: var(--accent-text, #4770e8); background: var(--surface, #fff); box-shadow: 0 0 0 3px var(--accent-soft, #e4ebff); }
+.page-field:focus-within input, .zoom-field:focus-within input, .page-field input::selection, .zoom-field input::selection { color: var(--accent-text, #2d56d4); }
+.page-field input::selection, .zoom-field input::selection { background: transparent; }
 .page-field span { color: var(--faint, #8791a2); }
 .page-divider { font-size: 15px; }
 .zoom-field { gap: 1px; padding: 0 7px; }
@@ -179,6 +184,15 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .view-dropdown-panel > button:hover,
 .view-dropdown-panel > button:focus-visible { background: var(--accent-soft, #f1f5fe); color: var(--accent-text, #345ddd); }
 .view-dropdown-panel > button[aria-pressed="true"] { background: var(--accent-soft, #edf2ff); color: var(--accent-text, #2d56d4); }
+.custom-zoom {
+  display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 5px; padding: 5px 10px 0;
+  border-top: 1px solid var(--border, #e6ebf4); color: var(--text-2, #485b76);
+  white-space: nowrap; font-size: 12px; font-weight: 650; cursor: pointer;
+}
+.custom-zoom-name { flex: 1; }
+.custom-zoom .zoom-field { height: 30px; }
+.custom-zoom.is-selected { color: var(--accent-text, #2d56d4); }
+.custom-zoom.is-selected .view-option-check { visibility: visible; }
 .view-option-check { visibility: hidden; color: var(--accent-text, #3766e4); font-size: 15px; font-weight: 800; }
 .view-dropdown-panel > button[aria-pressed="true"] .view-option-check { visibility: visible; }
 

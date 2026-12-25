@@ -60,7 +60,12 @@ export function enhanceSelect(select) {
   function refresh() {
     fill(button, select.selectedOptions[0]);
     button.disabled = select.disabled;
-    if (isOpen()) close();
+    if (!isOpen()) return;
+    // The page may redraw its options while the list is open.
+    if (button.disabled || !select.options.length) { close(); return; }
+    fillList();
+    place();
+    setActive(active);
   }
 
   function setActive(index) {
@@ -72,9 +77,7 @@ export function enhanceSelect(select) {
     row.scrollIntoView({ block: "nearest" });
   }
 
-  function open() {
-    if (button.disabled || !select.options.length) return;
-    openSelect?.close();
+  function fillList() {
     list.replaceChildren(...[...select.options].map((option, index) => {
       const row = document.createElement("div");
       row.id = `${listId}-${index}`;
@@ -86,8 +89,14 @@ export function enhanceSelect(select) {
       row.addEventListener("click", () => choose(index));
       return row;
     }));
+  }
+
+  function open() {
+    if (button.disabled || !select.options.length) return;
+    openSelect?.close();
+    fillList();
     list.showPopover();
-    openSelect = { button, close, contains: target => box.contains(target) };
+    openSelect = { button, close, place, contains: target => box.contains(target) };
     button.setAttribute("aria-expanded", "true");
     place();
     setActive(select.selectedIndex);
@@ -173,5 +182,5 @@ export function enhanceSelect(select) {
 }
 
 addEventListener("pointerdown", event => { if (openSelect && !openSelect.contains(event.target)) openSelect.close(); }, true);
-addEventListener("scroll", event => { if (openSelect && !openSelect.contains(event.target)) openSelect.close(); }, true);
+addEventListener("scroll", event => { if (openSelect && !openSelect.contains(event.target)) openSelect.place(); }, true);
 addEventListener("resize", () => openSelect?.close());
