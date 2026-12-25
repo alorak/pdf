@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { createPdfFixture } from "../tests/helpers/pdf-fixtures.mjs";
 
+async function openPdf(page, pages) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator("#emptyOpenButton").click();
+  await (await chooser).setFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(pages)) });
+  await page.locator("#confirmReplace").click();
+}
+
 test("a narrow window shortens the file name and hides zoom, never paging, search or the view menus", async ({ page }) => {
   await page.goto("");
   const chooser = page.waitForEvent("filechooser");
@@ -47,8 +54,7 @@ test("the logo and the file name keep the normal pointer", async ({ page }) => {
 
 test("the page field is ready for a new number and highlights itself, not the text", async ({ page }) => {
   await page.goto("");
-  await expect(page.locator("#emptyOpenButton")).toBeVisible();
-  await page.locator("#fileInput").setInputFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(12)) });
+  await openPdf(page, 12);
   await expect(page.locator("#pageTotal")).toHaveText("12");
   await page.locator("#pageInput").click();
   expect(await page.evaluate(() => getComputedStyle(document.querySelector("#pageInput"), "::selection").backgroundColor)).toBe("rgba(0, 0, 0, 0)");
@@ -61,8 +67,7 @@ test("the page field is ready for a new number and highlights itself, not the te
 test("the fit menu takes a custom zoom, also where the toolbar has no room for zoom", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
   await page.goto("");
-  await expect(page.locator("#emptyOpenButton")).toBeVisible();
-  await page.locator("#fileInput").setInputFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(3)) });
+  await openPdf(page, 3);
   await expect(page.locator("#pageTotal")).toHaveText("3");
   await expect(page.locator("#zoomInput")).toBeHidden();
   const menu = page.locator("#fitMenu"), input = page.locator("#customZoomInput"), row = page.locator("#customZoom");
