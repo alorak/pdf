@@ -31,7 +31,7 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
-import { saveFile, connectHost, publishRecents, openExternalUrl, printPdf } from "./platform.js";
+import { saveFile, connectHost, publishRecents, publishTheme, openExternalUrl, printPdf } from "./platform.js";
 import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
 import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
 import { parsePageRange, renderPagesForPrint, printInBrowser, printImagesAsPdf } from "./print-pages.js";
@@ -1154,7 +1154,8 @@ async function showPdfInfo() {
   const workspace = activeWorkspace(workspaces);
   const basic = [
     ["Sayfa sayısı", new Intl.NumberFormat("tr-TR").format(state.pageCount)],
-    ["Dosya boyutu", formatPdfFileSize(state.fileSize)],
+    // A workspace made only of linked pages has no file of its own.
+    ["Dosya boyutu", state.fileSize ? formatPdfFileSize(state.fileSize) : ""],
   ];
   ui.pdfInfoFileName.textContent = workspace.fileName;
   renderPdfInfoDetails([...basic, ["Metadata", "Okunuyor…"]]);
@@ -2549,7 +2550,8 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
     lockedWorkspaceId = null;
     state.doc = doc;
     state.pageCount = doc.numPages;
-    state.fileSize = data.byteLength;
+    // PDF.js takes over the memory behind data, which leaves its length at zero.
+    state.fileSize = file.size;
     const first = await doc.getPage(1);
     if (generation !== state.generation) return;
     const rect = first.getViewport({ scale: 1 });
@@ -4969,6 +4971,15 @@ connectHost({
   notify: message => showToast(String(message)),
   backup: () => hostClick(ui.backupExport),
 });
+
+for (const input of document.querySelectorAll('#themeChoice input')) {
+  input.checked = input.value === window.pdfTheme.choice;
+  input.addEventListener("change", () => {
+    window.pdfTheme.set(input.value);
+    publishTheme(window.pdfTheme.choice);
+  });
+}
+publishTheme(window.pdfTheme.choice);
 
 document.body.style.pointerEvents = "none";
 const persistenceInitialized = initializePersistence();

@@ -10,6 +10,7 @@ async function openWithHost(page) {
     body: `export const saveFile = async (blob, name) => { window.saved = { name, size: blob.size }; return window.allowSave !== false; };
       export const connectHost = actions => { window.host = actions; };
       export const publishRecents = recents => { window.recents = recents; };
+      export const publishTheme = choice => { window.hostTheme = choice; };
       export const openExternalUrl = async url => { window.openedUrl = url; };
       export const printPdf = async ({ blob, name, password }) => {
         window.printed = { name, password, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };

@@ -25,5 +25,8 @@ export const printPdf = null;
 /** Gives a desktop shell access to the actions behind its native menu. */
 export function connectHost(_actions) {}
 
+/** Lets a desktop shell match its window frame to "system", "light" or "dark". */
+export function publishTheme(_choice) {}
+
 /** Latest PDFs and bookmarks, for the menu bar icon of a desktop shell. */
 export function publishRecents(_recents) {}
