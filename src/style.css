@@ -66,7 +66,9 @@ button, input, dialog { color: inherit; }
 .brand { display: flex; align-items: center; flex: 0 0 auto; gap: 7px; margin-right: 4px; position: sticky; left: 0; z-index: 2; padding-right: 6px; background: var(--surface, #fff); }
 .menu-button { background: var(--surface-2, #f2f5fa); color: var(--text-2, #344862); }
 .menu-button svg { width: 20px; height: 20px; }
-.brand-title { user-select: none; font-size: 22px; letter-spacing: -1.3px; font-weight: 790; }
+/* Labels, not text to copy. Not on .topbar itself: Safari would lock its inputs. */
+.brand, .file-group { user-select: none; }
+.brand-title { font-size: 22px; letter-spacing: -1.3px; font-weight: 790; }
 .brand-dot { color: var(--accent-text, #466bee); }
 .topbar-page-title {
   display: inline-flex; align-items: center;
@@ -1112,9 +1114,46 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 /* Workspace bags */
 .library-bag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 0; }
 .library-bag-controls label, .sidebar-bag-label { font-size: 12px; font-weight: 700; }
-.bag-select { max-width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border-strong, #b7c3d5); border-radius: 8px; font: inherit; color: inherit; background: transparent; }
-.library-bag-controls .bag-select { flex: 0 1 260px; }
-.workspace-sidebar .bag-select { width: 100%; margin-bottom: 8px; }
+.workspace-sidebar { cursor: default; user-select: none; }
+.select-box { position: relative; min-width: 0; max-width: 100%; }
+/* The real <select> stays underneath: it holds the value, the button is used. */
+.select-source { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.select-button {
+  position: relative; display: flex; align-items: center; gap: 10px;
+  width: 100%; min-height: 38px; padding: 8px 34px 8px 12px;
+  border: 1px solid var(--border, #dfe6f3); border-radius: 10px;
+  background: var(--surface-2, #f7f9fd); color: var(--text-2, #33435d);
+  font-size: 13px; font-weight: 650; text-align: left;
+  transition: border-color .15s, background-color .15s;
+}
+.select-button::after {
+  content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px;
+  border: solid var(--muted, #718096); border-width: 0 1.6px 1.6px 0; border-radius: 1px;
+  transform: translateY(-70%) rotate(45deg); transition: transform .15s;
+}
+.select-button[aria-expanded="true"]::after { transform: translateY(-25%) rotate(225deg); }
+.select-button:hover:not(:disabled), .select-button[aria-expanded="true"] { border-color: var(--accent-border, #afc5f6); background: var(--surface, #fff); }
+.select-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-detail { flex: 0 0 auto; color: var(--faint, #7d8ca2); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.select-list {
+  position: fixed; inset: auto; margin: 0; padding: 5px; overflow-y: auto; max-width: calc(100vw - 16px);
+  border: 1px solid var(--border, #dfe6f3); border-radius: 12px;
+  background: var(--surface, #fff); color: var(--text-2, #33435d);
+  box-shadow: 0 13px 32px var(--shadow, #172b4d27), 0 2px 8px var(--shadow, #172b4d12);
+}
+.select-option {
+  position: relative; display: flex; align-items: center; gap: 14px; min-height: 34px; padding: 7px 32px 7px 10px;
+  border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; user-select: none;
+}
+.select-option.is-active { background: var(--accent-soft, #edf2ff); color: var(--accent-text, #2d56d4); }
+.select-option[aria-selected="true"] { color: var(--accent-text, #2d56d4); }
+.select-option[aria-selected="true"]::after {
+  content: ""; position: absolute; right: 14px; top: 50%; width: 5px; height: 10px;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-60%) rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) { .select-button, .select-button::after { transition: none; } }
+.library-bag-controls .select-box { flex: 0 1 260px; }
+.workspace-sidebar .select-box { flex: 0 0 auto; margin-bottom: 8px; }
 
 .library-workspace-move {
   position: absolute; z-index: 1; top: 10px; left: 10px;
@@ -1124,7 +1163,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 }
 .library-workspace-move:hover:not(:disabled) { background: var(--accent-soft, #e9efff); }
 .library-workspace-move:focus-visible { outline: 3px solid #99b6ff; outline-offset: 2px; }
-#moveWorkspaceBagTarget { display: block; width: 100%; margin-top: 6px; }
+#moveWorkspaceBagDialog .select-box { margin-top: 6px; }
 .bag-delete-confirmation { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
 .bag-delete-confirmation input { flex: 0 0 auto; margin-top: 3px; }
 

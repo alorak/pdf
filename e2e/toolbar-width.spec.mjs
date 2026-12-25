@@ -36,9 +36,11 @@ test("a narrow window shortens the file name and hides zoom, never paging, searc
 
 test("the logo and the file name keep the normal pointer", async ({ page }) => {
   await page.goto("");
-  for (const target of [".brand-title", ".brand-dot", "#fileLabel"]) {
+  for (const target of [".brand-title", ".brand-dot", "#activeWorkspaceLabel", "#fileLabel", ".sidebar-section-heading"]) {
     await expect(page.locator(target)).toHaveCSS("cursor", "default");
   }
-  await expect(page.locator(".brand-dot")).toHaveCSS("user-select", "none");
+  for (const target of [".brand", ".file-group", "#workspaceSidebar"]) {
+    await expect(page.locator(target)).toHaveCSS("user-select", "none");
+  }
   await expect(page.locator("#menuButton")).toHaveCSS("cursor", "pointer");
 });

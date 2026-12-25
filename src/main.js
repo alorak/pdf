@@ -4,6 +4,7 @@ import { installMapUpsertPolyfills } from "./pdfjs-compat.js";
 // the modern one cannot open any PDF in Safari 18.1 or Chrome 127 and older.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.min.mjs";
 import workerUrl from "./pdf-worker-bootstrap.mjs?worker&url";
+import { enhanceSelect } from "./select.js";
 import { clampPage, clampScale, chooseDeviceScale, fitScale, MIN_SCALE, MAX_SCALE } from "./viewer-math.js";
 import {
   WORKSPACE_STORAGE_KEY, MAX_WORKSPACES, MAX_SAVED_TEXTS,
@@ -304,14 +305,17 @@ function workspaceDisplayName(item) {
   return `W${item.id}`;
 }
 
+function bagOption(bag) {
+  const option = document.createElement("option");
+  option.value = String(bag.id);
+  option.dataset.name = bag.name;
+  option.dataset.detail = `${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES}`;
+  option.textContent = `${bag.name} (${option.dataset.detail})`;
+  return option;
+}
+
 function renderBagSelect(select, selectedId) {
-  const options = workspaceBags(workspaces).map(bag => {
-    const option = document.createElement("option");
-    option.value = String(bag.id);
-    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
-    return option;
-  });
-  select.replaceChildren(...options);
+  select.replaceChildren(...workspaceBags(workspaces).map(bagOption));
   select.value = String(selectedId);
 }
 
@@ -3983,12 +3987,7 @@ function askMoveWorkspaceToBag(id) {
   pendingMoveWorkspaceId = id;
   ui.moveWorkspaceBagSummary.textContent = `W${id} · ${item.fileName || t("Boş workspace / sayfa derlemesi")}`;
   const targets = availableTargetBags(item);
-  ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bag => {
-    const option = document.createElement("option");
-    option.value = String(bag.id);
-    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
-    return option;
-  }));
+  ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bagOption));
   ui.moveWorkspaceBagTarget.disabled = !targets.length;
   ui.confirmMoveWorkspaceBag.disabled = !targets.length;
   ui.moveWorkspaceBagError.textContent = targets.length ? "" : t("Taşımak için boş yeri olan başka bir çalışma çantası gerekli.");
@@ -4108,6 +4107,7 @@ ui.deleteWorkspaceBagAcknowledged.addEventListener("change", () => {
 ui.confirmDeleteWorkspaceBag.addEventListener("click", () => void confirmDeleteWorkspaceBag());
 ui.deleteWorkspaceBagDialog.addEventListener("cancel", event => { if (bagMutationBusy) event.preventDefault(); });
 ui.deleteWorkspaceBagDialog.addEventListener("close", () => { pendingDeleteBagId = null; });
+for (const select of [ui.libraryBagSelect, ui.sidebarBagSelect, ui.moveWorkspaceBagTarget]) enhanceSelect(select);
 ui.libraryBagSelect.addEventListener("change", () => {
   libraryBagId = Number(ui.libraryBagSelect.value);
   void refreshLibrary();
