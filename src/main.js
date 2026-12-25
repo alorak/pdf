@@ -1,3 +1,4 @@
+import { readFileBytes } from "./file-bytes.js";
 import { t, locale, language, translatePage } from "./i18n.js";
 import { installMapUpsertPolyfills } from "./pdfjs-compat.js";
 // The legacy build polyfills recent JS APIs (Promise.try, Math.sumPrecise, …);
@@ -2571,7 +2572,7 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
   setLoading(true);
   ui.status.textContent = t("Dosya okunuyor…");
   try {
-    const data = new Uint8Array(await file.arrayBuffer());
+    const data = await readFileBytes(file);
     if (generation !== state.generation) return;
     state.loadingTask = loadPdf(pdfjs, file, data, askPdfPassword);
     const doc = await state.loadingTask.promise;
@@ -2766,7 +2767,7 @@ async function renderLinkedPickerCover(session, item) {
       item.paper.replaceChildren(img);
       return;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = await readFileBytes(file);
     if (!linkedPickerActive(session)) return;
     task = loadPdf(pdfjs, file, bytes);
     session.covers.add(task);
@@ -2843,7 +2844,7 @@ async function chooseLinkedPickerSource(session, sourceId) {
     if (!linkedPickerActive(session) || session.sourceEpoch !== epoch) return;
     if (!file || file.name !== source.fileName) throw new Error(t("Kaynak PDF depoda bulunamadı."));
     session.file = file;
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = await readFileBytes(file);
     if (!linkedPickerActive(session) || session.sourceEpoch !== epoch) return;
     const task = loadPdf(pdfjs, file, bytes, askPdfPassword);
     session.task = task;
@@ -3173,7 +3174,7 @@ function loadLibraryBookmarkDocument(session) {
       if (!file || file.name !== session.fileName) file = await loadWorkspacePdf(session.workspaceId);
       if (session.cancelled || libraryBookmarkPreviewSession !== session) return null;
       if (!file || file.name !== session.fileName) throw new Error(t("PDF bulunamadı"));
-      const data = new Uint8Array(await file.arrayBuffer());
+      const data = await readFileBytes(file);
       if (session.cancelled || libraryBookmarkPreviewSession !== session) return null;
       const task = loadPdf(pdfjs, file, data);
       session.loadingTask = task;
@@ -3481,7 +3482,7 @@ async function renderLibraryPreview({ record, canvas, placeholder }, requestId) 
       file = await loadWorkspacePdf(record.workspaceId);
     }
     if (!file || !isCurrent() || file.name !== record.name || file.size !== record.size) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = await readFileBytes(file);
     if (!isCurrent()) return;
     loadingTask = loadPdf(pdfjs, file, bytes);
     libraryPreviewTasks.add(loadingTask);
