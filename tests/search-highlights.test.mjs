@@ -32,6 +32,15 @@ test("cross-span phrases and PDF whitespace retain selectable start/end offsets"
   assert.equal(match.last.offset, 4);
 });
 
+test("a word split across fonts is highlighted from its first to its last span", () => {
+  const spans = chunks("do", "ğ", "ru yakla", "şı", "m");
+  for (const index of [1, 2, 3, 4]) spans[index].joined = true;
+  const [match] = indexTextLayerMatches(spans, "DOĞRU YAKLAŞIM");
+  assert.deepEqual([match.first.node, match.first.offset, match.last.node, match.last.offset],
+    [spans[0].node, 0, spans[4].node, 0]);
+  assert.equal(indexTextLayerMatches(chunks("do", "ğ", "ru"), "doğru").length, 0);
+});
+
 test("empty searches, no matches and per-page bounds do not create highlight work", () => {
   const spans = chunks("test test test test");
   assert.deepEqual(indexTextLayerMatches(spans, ""), []);

@@ -4,4 +4,4 @@ import { installMapUpsertPolyfills } from "./pdfjs-compat.js";
 // Chromium 141 does not expose them there; main-thread polyfills are isolated.
 // Dynamic import guarantees the compatibility layer executes first.
 installMapUpsertPolyfills();
-await import("pdfjs-dist/build/pdf.worker.min.mjs");
+await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs");

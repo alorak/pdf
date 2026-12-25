@@ -15,6 +15,20 @@ test("PDF search finds text without runaway memory", () => {
   assert.equal(findTextMatches("İstanbul", "istanbul", 1).length, 1);
 });
 
+test("words drawn with several fonts stay searchable, separate columns stay apart", () => {
+  const at = (str, x, width, y = 700, hasEOL = false) => ({ str, width, height: 16, hasEOL, transform: [16, 0, 0, 16, x, y] });
+  const text = searchableText({ items: [
+    at("do", 60, 17.8), at("ğ", 77.8, 10.2), at("ru", 88, 14.2), at(" ", 102.2, 4.4), at("yön", 106.6, 25, 700, true),
+    at("sol", 60, 20, 680), at("sağ", 300, 26, 680), at("önce", 200, 30, 680), at("2", 230.2, 5, 686),
+  ] });
+  assert.match(text, /^doğru +yön\nsol sağ önce2$/);
+  assert.equal(findTextMatches(text, "DOĞRU YÖN", 1).length, 1);
+  assert.equal(findTextMatches(text, "solsağ", 1).length, 0);
+  // Text rotated by 90 degrees advances along y.
+  const up = (str, y, width) => ({ str, width, height: 16, transform: [0, 16, -16, 0, 50, y] });
+  assert.equal(searchableText({ items: [up("ça", 100, 17), up("ğ", 117, 10), up("rı", 127, 9)] }), "çağrı");
+});
+
 test("rendered page and thumbnail eviction protects visible items", () => {
   const rendered = Array.from({ length: 60 }, (_, index) => index);
   const evicted = evictDistantPages(rendered, new Set([1, 2, 3]), 2, 12);
