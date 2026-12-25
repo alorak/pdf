@@ -13,7 +13,7 @@ const pdfjsAssets = {
 };
 const entries = new Map();
 for (const [route, folder] of Object.entries(pdfjsAssets)) {
-  const directory = resolve("node_modules/pdfjs-dist", folder);
+  const directory = resolve(import.meta.dirname, "node_modules/pdfjs-dist", folder);
   const files = readdirSync(directory).filter(name => /^[a-zA-Z0-9_.-]+$/.test(name)
     && !name.startsWith("."));
   if (!files.length) throw new Error("Missing pdfjs-dist assets: " + folder);
@@ -26,14 +26,17 @@ for (const name of ["pdfjs-wasm/openjpeg.wasm", "pdfjs-wasm/jbig2.wasm"]) {
 }
 
 function pdfjsResources() {
+  let base = "/";
   return {
     name: "pdfjs-same-origin-resources",
+    configResolved(config) { base = config.base; },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         let url;
         try { url = new URL(request.url, "http://localhost"); }
         catch { return next(); }
-        const match = /^\/pdf\/(pdfjs-[a-z-]+\/[a-zA-Z0-9_.-]+)$/.exec(url.pathname);
+        if (!url.pathname.startsWith(base)) return next();
+        const match = /^(pdfjs-[a-z-]+\/[a-zA-Z0-9_.-]+)$/.exec(url.pathname.slice(base.length));
         if (!match || !entries.has(match[1])) return next();
         const pathname = match[1];
         response.statusCode = 200;

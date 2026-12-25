@@ -29,6 +29,9 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
+import { saveFile, connectHost, publishRecents } from "./platform.js";
+import { RECENT_OPENS_KEY, readRecentOpens, recordRecentOpen, recentPdfs, recentBookmarks } from "./recents.js";
+import { initAskDialog, isAskDialogOpen, confirmAction, askText } from "./app-dialog.js";
 import "./style.css";
 
 installMapUpsertPolyfills();
@@ -308,7 +311,21 @@ function renderLibraryBagControls() {
   ui.deleteWorkspaceBag.disabled = libraryBagId === MAIN_BAG_ID;
 }
 
+function rememberOpenedPdf(workspaceId) {
+  try {
+    const ids = recordRecentOpen(readRecentOpens(localStorage.getItem(RECENT_OPENS_KEY)), workspaceId);
+    localStorage.setItem(RECENT_OPENS_KEY, JSON.stringify(ids));
+  } catch { /* The recent list is a convenience; opening the PDF must not fail. */ }
+}
+function shareRecents() {
+  if (!persistenceReady) return;
+  let opened = [];
+  try { opened = readRecentOpens(localStorage.getItem(RECENT_OPENS_KEY)); } catch { /* Storage blocked */ }
+  publishRecents({ pdfs: recentPdfs(workspaces, opened), bookmarks: recentBookmarks(workspaces) });
+}
+
 function renderWorkspaceSidebar() {
+  shareRecents();
   const active = activeWorkspace(workspaces);
   ui.activeWorkspaceLabel.textContent = workspaceDisplayName(active);
   ui.addPagesToolbar.hidden = !isLinkedOnlyWorkspace(active);
@@ -572,6 +589,7 @@ async function confirmDeleteWorkspace() {
 }
 
 async function askToOpen(file = null, workspaceId = workspaces.activeId) {
+  if (isAskDialogOpen()) return;
   const workspace = workspaces.items.find((item) => item.id === workspaceId);
   if (!workspace) return;
   if (isLinkedOnlyWorkspace(workspace)) {
@@ -626,6 +644,60 @@ async function askToOpen(file = null, workspaceId = workspaces.activeId) {
   ui.replaceDialog.showModal();
 }
 
+/**
+ * Open a PDF handed over by the operating system (Finder, "Open with").
+ * Never replaces an existing PDF: jump to the workspace that already holds the
+ * same document, otherwise use the first empty workspace or create one.
+ */
+async function openExternalPdf(file) {
+  await persistenceInitialized;
+  if (presentation) stopPresentation();
+  if (backupBusy || bagMutationBusy || document.querySelector("dialog[open]")) {
+    showToast(`Önce açık işlemi tamamla, sonra “${file.name}” dosyasını yeniden aç.`);
+    return;
+  }
+  try {
+    await waitForWorkspaceSaves();
+    for (const record of await listWorkspacePdfs()) {
+      if (record.size !== file.size || !workspaces.items.some(item => item.id === record.workspaceId && item.fileName)) continue;
+      if (await samePdfContent(await loadWorkspacePdf(record.workspaceId), file)) {
+        changeWorkspace(record.workspaceId);
+        return;
+      }
+    }
+    let target = workspacesInBag(workspaces, activeWorkspaceBagId(workspaces))
+      .find(item => !item.fileName && !isLinkedOnlyWorkspace(item) && !item.notes.length && !item.linkedPages?.length);
+    if (!target) {
+      const next = addWorkspace(workspaces);
+      if (next === workspaces) {
+        showToast("Bu çantada boş workspace kalmadı. Yeni bir çanta oluştur veya bir workspace'i boşalt.");
+        return;
+      }
+      target = activeWorkspace(next);
+      cancelAllWork();
+      workspaces = next;
+      persistWorkspaces();
+      applyWorkspaceView();
+      renderWorkspaceSidebar();
+    }
+    // Wait until it is stored, so the next file opened with it gets its own workspace.
+    await openPdfForWorkspace(file, target.id);
+  } catch (error) {
+    console.warn("External PDF open failed:", error);
+    showToast("PDF açılamadı: " + (error?.message || error));
+  }
+}
+
+/** Commit the debounced reading position too; used before the host quits. */
+async function flushPendingSaves() {
+  if (lastPageSaveTimer) {
+    clearTimeout(lastPageSaveTimer);
+    lastPageSaveTimer = 0;
+    void persistWorkspaces().catch(() => {});
+  }
+  await waitForWorkspaceSaves();
+}
+
 function openPdfForWorkspace(file, workspaceId) {
   if (!file || !workspaces.items.some((item) => item.id === workspaceId)) return;
   closeLibrary();
@@ -644,7 +716,7 @@ function openPdfForWorkspace(file, workspaceId) {
     applyWorkspaceView();
     renderWorkspaceSidebar();
   }
-  void openPDF(file, { replaceWorkspace: true });
+  return openPDF(file, { replaceWorkspace: true });
 }
 
 // PDF text layers are rebuilt at every zoom level. Store selected glyph geometry as
@@ -2420,6 +2492,7 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
     if (generation !== state.generation || workspaces.activeId !== workspaceId) return;
     // Restoring an existing PDF must not rewrite its bookmark metadata.
     workspaceFiles.set(workspaceId, file);
+    rememberOpenedPdf(workspaceId);
     if (persistFile && replaceWorkspace) libraryPreviewCache.delete(workspaceId);
     renderWorkspaceSidebar();
     // Existing workspaces may contain both a base PDF and older linked-page
@@ -3579,10 +3652,12 @@ async function renderBrokenLinks() {
     remove.className = "secondary-button";
     remove.textContent = "Bağlantıyı kaldır";
     remove.addEventListener("click", async () => {
-      if (!window.confirm(
-        `W${link.targetWorkspaceId} içindeki W${link.sourceWorkspaceId} sayfa ${link.page} bağlantısı kaldırılsın mı?\n` +
-        "Bu derleme sayfasına bağlı yer imleri ve metin vurguları da kaldırılacak. Kaynak PDF'ye dokunulmaz."
-      )) return;
+      if (!await confirmAction({
+        eyebrow: "BAĞLANTIYI KALDIR", danger: true, confirmLabel: "Evet, kaldır",
+        title: "Sayfa bağlantısı kaldırılsın mı?",
+        message: `W${link.targetWorkspaceId} içindeki W${link.sourceWorkspaceId} sayfa ${link.page} bağlantısı kaldırılacak. ` +
+          "Bu derleme sayfasına bağlı yer imleri ve metin vurguları da kaldırılacak. Kaynak PDF'ye dokunulmaz.",
+      })) return;
       remove.disabled = true;
       try {
         await waitForWorkspaceSaves();
@@ -3698,15 +3773,8 @@ ui.exportLinkedPdf.addEventListener("click", async () => {
       },
     });
     const blob = new Blob([bytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
     const safe = snapshot.name.replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 70) || `W${snapshot.id}`;
-    link.href = url;
-    link.download = `${safe}-sayfalar.pdf`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if (!await saveFile(blob, `${safe}-sayfalar.pdf`)) return;
     showToast(`${snapshot.linkedPages.length} sayfalık gerçek PDF hazır. Kaynak PDF'ler değiştirilmedi.`);
   } catch (error) {
     console.warn("Linked PDF export failed:", error);
@@ -3728,14 +3796,10 @@ ui.backupExport.addEventListener("click", async () => {
     if (snapshot.revision !== workspaceRevision) throw new Error("Başka sekmede kayıt değişmiş. Önce sayfayı yenile.");
     const records = snapshot.records;
     const blob = await createWorkspaceBackup(snapshot.state, records);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pdf-workspace-${new Date().toISOString().slice(0, 10)}.pdfworkspace`;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    if (!await saveFile(blob, `pdf-workspace-${new Date().toISOString().slice(0, 10)}.pdfworkspace`)) {
+      ui.backupStatus.textContent = "Yedekleme iptal edildi.";
+      return;
+    }
     ui.backupStatus.textContent = `Yedek hazır · ${records.length} PDF · ${snapshot.state.items.length} workspace · ${formatBytes(blob.size)}`;
   } catch (error) {
     console.warn("Workspace backup failed:", error);
@@ -3755,11 +3819,13 @@ ui.backupFile.addEventListener("change", async () => {
     const report = await inspectWorkspaceIntegrity(parsed.state, parsed.records);
     const problems = report.missing.length + report.brokenLinks.length;
     const warning = problems ? `Yedekte ${problems} eksik veya bozuk kaynak bağlantısı var.\n` : "";
-    if (!window.confirm(
-      `${parsed.state.items.length} workspace ve ${parsed.records.length} PDF geri yüklenecek.\n` +
-      warning + "MEVCUT TÜM WORKSPACE'LER, PDF'LER VE YER İMLERİ DEĞİŞTİRİLECEK.\n" +
-      "Devam etmeden mevcut verilerini ayrıca yedeklediğinden emin misin?"
-    )) {
+    if (!await confirmAction({
+      eyebrow: "YEDEĞİ GERİ YÜKLE", danger: true, confirmLabel: "Evet, geri yükle",
+      title: "Mevcut veriler değiştirilsin mi?",
+      message: `${parsed.state.items.length} workspace ve ${parsed.records.length} PDF geri yüklenecek.\n` +
+        warning + "MEVCUT TÜM WORKSPACE'LER, PDF'LER VE YER İMLERİ DEĞİŞTİRİLECEK.\n" +
+        "Devam etmeden mevcut verilerini ayrıca yedeklediğinden emin misin?",
+    })) {
       ui.backupStatus.textContent = "Geri yükleme iptal edildi. Mevcut veriler korunuyor.";
       return;
     }
@@ -3955,7 +4021,10 @@ ui.sidebarBagSelect.addEventListener("change", () => {
 });
 ui.createWorkspaceBag.addEventListener("click", async () => {
   if (backupBusy) return;
-  const name = window.prompt("Yeni çalışma çantasının adı", "Çalışma çantası " + workspaceBags(workspaces).length);
+  const name = await askText({
+    eyebrow: "ÇALIŞMA ÇANTASI", title: "Yeni çalışma çantasının adı", confirmLabel: "Oluştur",
+    value: "Çalışma çantası " + workspaceBags(workspaces).length,
+  });
   if (!name?.trim()) return;
   try {
     await waitForWorkspaceSaves();
@@ -3972,7 +4041,9 @@ ui.renameWorkspaceBag.addEventListener("click", async () => {
   if (backupBusy) return;
   const bag = workspaceBags(workspaces).find(item => item.id === libraryBagId);
   if (!bag || bag.id === MAIN_BAG_ID) return;
-  const name = window.prompt("Çalışma çantasının yeni adı", bag.name);
+  const name = await askText({
+    eyebrow: "ÇALIŞMA ÇANTASI", title: "Çalışma çantasının yeni adı", confirmLabel: "Kaydet", value: bag.name,
+  });
   if (!name?.trim()) return;
   try {
     await waitForWorkspaceSaves();
@@ -4038,6 +4109,7 @@ ui.viewer.addEventListener("contextmenu", (event) => {
 });
 ui.pdfInfoButton.addEventListener("click", () => { void showPdfInfo(); });
 ui.closePdfInfo.addEventListener("click", () => ui.pdfInfoDialog.close());
+initAskDialog();
 // A click on the backdrop is targeted at the dialog itself. Only close when
 // the pointer is outside the rendered dialog rectangle, not on its padding.
 for (const dialog of document.querySelectorAll("dialog")) {
@@ -4646,5 +4718,39 @@ const resizeObserver = new ResizeObserver(() => {
 });
 resizeObserver.observe(ui.viewer);
 
+// Native menu entries behave like the matching on-screen control: they do nothing
+// while that control is disabled, a dialog is open or a presentation is running.
+function hostClick(button) {
+  if (!presentation && !document.querySelector("dialog[open]") && !button.disabled) button.click();
+}
+connectHost({
+  openPdf: file => askToOpen(file),
+  openExternalPdf,
+  openRecentPdf: ({ workspaceId }) => {
+    if (backupBusy || document.querySelector("dialog[open]")) return;
+    if (presentation) stopPresentation();
+    if (workspaces.items.some(item => item.id === workspaceId && item.fileName)) changeWorkspace(workspaceId);
+  },
+  openBookmark: async ({ workspaceId, documentName, page }) => {
+    if (backupBusy || document.querySelector("dialog[open]")) return;
+    if (presentation) stopPresentation();
+    await navigateToLibraryBookmark(workspaceId, documentName, page);
+  },
+  flush: flushPendingSaves,
+  toggleLibrary: () => {
+    if (document.querySelector("dialog[open]")) return;
+    if (ui.libraryPage.hidden) openLibraryPage(); else closeLibrary();
+  },
+  search: () => {
+    if (state.doc && ui.libraryPage.hidden && !presentation && !document.querySelector("dialog[open]")) setSearchVisible(true);
+  },
+  zoomIn: () => { if (state.doc && !presentation) stepZoom(1); },
+  zoomOut: () => { if (state.doc && !presentation) stepZoom(-1); },
+  fitPage: () => { if (state.doc && !presentation) applyFit("page"); },
+  fitWidth: () => { if (state.doc && !presentation) applyFit("width"); },
+  presentation: () => hostClick(ui.presentationButton),
+  backup: () => hostClick(ui.backupExport),
+});
+
 document.body.style.pointerEvents = "none";
-void initializePersistence();
+const persistenceInitialized = initializePersistence();

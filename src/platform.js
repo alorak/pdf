@@ -1,0 +1,23 @@
+/**
+ * Everything that depends on the host (browser tab or desktop shell).
+ * The desktop build in alorak/alpdf replaces this module at build time.
+ */
+
+/** Hand a finished file to the user. Resolves false when the user cancels. */
+export async function saveFile(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return true;
+}
+
+/** Gives a desktop shell access to the actions behind its native menu. */
+export function connectHost(_actions) {}
+
+/** Latest PDFs and bookmarks, for the menu bar icon of a desktop shell. */
+export function publishRecents(_recents) {}

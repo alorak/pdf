@@ -87,8 +87,13 @@ test("Library bags show independent grids and survive reload", async ({ page }) 
   await openLibrary(page);
   const cards = page.locator("#libraryWorkspaceGrid .library-workspace-select");
   await expect(cards).toHaveCount(20);
-  page.once("dialog", dialog => dialog.accept("Research"));
   await page.locator("#createWorkspaceBag").click();
+  await page.locator("#askDialogInput").fill("Discarded");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#libraryBagSelect option")).toHaveCount(1);
+  await page.locator("#createWorkspaceBag").click();
+  await page.locator("#askDialogInput").fill("Research");
+  await page.keyboard.press("Enter");
   await expect(page.locator("#libraryBagSelect")).toHaveValue("2");
   await expect(page.locator("#libraryWorkspaceCount")).toHaveText("1 / 20");
   await expect(cards).toHaveCount(20);

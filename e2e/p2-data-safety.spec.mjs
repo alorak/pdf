@@ -65,10 +65,22 @@ test("P0/P1 regression: browser backup, corrupt import rejection and complete re
   await expect(page.locator("#pageTotal")).toHaveText("0");
   await page.locator("#menuButton").click();
   await page.locator("#openLibrary").click();
-  page.once("dialog",dialog=>dialog.accept());
-  await page.locator("#backupFile").setInputFiles({
-    name:"safe.pdfworkspace",mimeType:"application/octet-stream",buffer:bytes,
+  const safeBackup={name:"safe.pdfworkspace",mimeType:"application/octet-stream",buffer:bytes};
+  const stored=()=>page.evaluate(async()=>{
+    const {readWorkspaceData}=await import("/pdf/src/workspace-data.js");
+    return (await readWorkspaceData()).revision;
   });
+  const beforeCancel=await stored();
+  // Every way of leaving the dialog other than its confirm button must keep the data.
+  for (const cancel of [()=>page.locator("#askDialogCancel").click(),()=>page.keyboard.press("Escape"),()=>page.mouse.click(5,5)]) {
+    await page.locator("#backupFile").setInputFiles(safeBackup);
+    await expect(page.locator("#askDialog")).toBeVisible();
+    await cancel();
+    await expect(page.locator("#backupStatus")).toContainText("Geri yükleme iptal edildi");
+    expect(await stored()).toBe(beforeCancel);
+  }
+  await page.locator("#backupFile").setInputFiles(safeBackup);
+  await page.locator("#askDialogConfirm").click();
   await expect(page.locator("#backupStatus")).toContainText("Yedek geri yüklendi");
   await expect(page.locator("#pageTotal")).toHaveText("2");
   const result=await page.evaluate(async()=>{
