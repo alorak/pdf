@@ -1,3 +1,4 @@
+import { readFileBytes } from "./file-bytes.js";
 import { t } from "./i18n.js";
 export const LINKED_DOCUMENT_NAME = "@workspace-linked-pages";
 
@@ -50,7 +51,7 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
     if (disposed || isCancelled()) throw new Error(t("PDF sayfaları açma işlemi iptal edildi."));
   };
   const openFile = async (file) => {
-    const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+    const bytes = file instanceof Uint8Array ? file : await readFileBytes(file);
     ensureCurrent();
     const task = loadPdf(file, bytes);
     tasks.push(task);

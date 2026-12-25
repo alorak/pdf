@@ -6,7 +6,8 @@ const background = (page, selector) => page.locator(selector).first()
   .evaluate(element => getComputedStyle(element).backgroundColor);
 const choose = async (page, name) => {
   await page.locator("#menuButton").click();
-  await page.getByRole("radio", { name, exact: true }).check();
+  await page.locator("#themeChoiceButton").click();
+  await page.getByRole("option", { name, exact: true }).click();
   await page.locator("#closeSidebar").click();
 };
 
@@ -23,10 +24,33 @@ test("the theme follows the system until one is chosen, and the choice is kept",
   await page.reload();
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
   expect(await theme(page)).toBe("dark");
-  await expect(page.locator('#themeChoice input[value="dark"]')).toBeChecked();
+  await expect(page.locator("#themeChoiceButton")).toHaveText("Koyu");
 
-  await choose(page, "Sistem");
+  await choose(page, "Sistem teması");
   expect(await theme(page)).toBe("light");
+});
+
+test("language and theme share a row and their texts fit in every language", async ({ page }) => {
+  await page.goto("");
+  for (const language of ["system", "tr", "en", "de", "es", "fr", "it"]) {
+    await page.evaluate(value => window.pdfLanguage.set(value), language);
+    await page.evaluate(() => localStorage.setItem("pdf-viewer-theme", "light"));
+    await page.reload();
+    await page.locator("#menuButton").click();
+    const [first, second] = [await page.locator("#languageChoiceButton").boundingBox(), await page.locator("#themeChoiceButton").boundingBox()];
+    expect(second.y).toBe(first.y);
+    expect(second.x).toBeGreaterThan(first.x + first.width);
+    const cut = await page.evaluate(() => {
+      // The longest texts are the system choices.
+      for (const id of ["languageChoice", "themeChoice"]) {
+        const text = document.querySelector(`#${id}Button .select-text`);
+        text.textContent = document.querySelector(`#${id} option[value="system"]`).textContent;
+        if (text.scrollWidth > text.clientWidth) return `${text.textContent}: ${text.scrollWidth} > ${text.clientWidth}`;
+      }
+      return "";
+    });
+    expect(cut, language).toBe("");
+  }
 });
 
 test("dark theme leaves the PDF page white and the file size is real", async ({ page }) => {

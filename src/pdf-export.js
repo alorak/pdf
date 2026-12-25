@@ -1,3 +1,4 @@
+import { readFileBytes } from "./file-bytes.js";
 import { t } from "./i18n.js";
 import { PDFDocument } from "pdf-lib";
 
@@ -37,7 +38,7 @@ export async function exportLinkedPages({
         throw new Error(t("W{0} kaynak dosyası doğrulanamadı. Derleme değiştirilmedi.", ref.sourceWorkspaceId));
       }
       try {
-        doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), {
+        doc = await PDFDocument.load(await readFileBytes(file), {
           updateMetadata: false,
         });
       } catch (error) {
