@@ -16,18 +16,18 @@ Masaüstünde kullanmak istersen macOS, Linux ve Windows uygulaması: [alorak/al
 - Her PDF'de kaldığın sayfayı hatırlama
 
 **Düzenleme ve arşiv**
-- Sayfaları yer imlerine ekleme; seçilen metni sağ tıklayıp **Workspace'e kaydet** ile vurgulama
-- Her PDF için ayrı **workspace**, bunları gruplamak için **çalışma çantaları**
+- Sayfaları yer imlerine ekleme; seçilen metni sağ tıklayıp **Çalışma alanına kaydet** ile vurgulama
+- Her PDF için ayrı **çalışma alanı**, bunları gruplamak için **çalışma çantaları**
 - Farklı PDF'lerden sayfa toplama, sıralama ve **PDF dışa aktar** ile yeni bir PDF oluşturma
-- **Library**'de bütün PDF'ler, yer imleri ve depolama durumu
+- **Kitaplık**'ta bütün PDF'ler, yer imleri ve toplam boyut
 - Bütün arşivi tek dosyaya yedekleme ve geri yükleme
 
 ## Kullanım
 
-**PDF aç** düğmesini kullan veya dosyayı sayfaya sürükle. PDF, etkin workspace'e açılır.
+**PDF aç** düğmesini kullan veya dosyayı sayfaya sürükle. PDF, etkin çalışma alanına açılır.
 
 > [!WARNING]
-> Workspace'te başka bir PDF varsa uygulama onay ister. Onaylarsan o PDF, yer imleri ve vurgularıyla birlikte silinir.
+> Çalışma alanında başka bir PDF varsa uygulama onay ister. Onaylarsan o PDF, yer imleri ve vurgularıyla birlikte silinir.
 
 | Kısayol (macOS'te <kbd>⌘</kbd>) | İşlem |
 | --- | --- |
@@ -43,13 +43,13 @@ Masaüstünde kullanmak istersen macOS, Linux ve Windows uygulaması: [alorak/al
 
 PDF'ler, yer imleri ve vurgular bu tarayıcının IndexedDB deposunda tutulur. Tarayıcı verilerini silersen onlar da silinir; **Kalıcı yap** düğmesi yalnızca tarayıcının yer açmak için kendiliğinden silmesine karşı korur.
 
-Önemli belgeler için **Library → Tümünü yedekle** ile yedek al. **Yedeği geri yükle** birleştirme yapmaz, mevcut bütün kayıtların yerine geçer. Yedek dosyası **şifrelenmez**.
+Önemli belgeler için **Kitaplık → Tümünü yedekle** ile yedek al. **Yedeği geri yükle** birleştirme yapmaz, mevcut bütün kayıtların yerine geçer. Yedek dosyası **şifrelenmez**.
 
 ## Sınırlar
 
 - OCR yoktur, PDF'nin içeriği düzenlenemez. Vurgular ve yer imleri PDF dosyasına yazılmaz.
 - Parola korumalı PDF'lerin sayfaları yeni bir PDF'ye aktarılamaz.
-- En fazla 20 çanta; çanta başına 20 workspace; workspace başına 100 yer imi ve başka PDF'lerden 100 sayfa.
+- En fazla 20 çanta; çanta başına 20 çalışma alanı; çalışma alanı başına yer imleri ve vurgular toplam 100, başka PDF'lerden 100 sayfa.
 - Depolama alanı tarayıcının verdiği kotayla sınırlıdır.
 
 ## Geliştirme

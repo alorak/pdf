@@ -8,7 +8,6 @@ async function choosePdf(page, name, buffer, trigger = () => page.keyboard.press
   const chooser = page.waitForEvent("filechooser");
   await trigger();
   await (await chooser).setFiles({ name, mimeType: "application/pdf", buffer });
-  await page.locator("#confirmReplace").click();
 }
 async function start(page, name, buffer) {
   await page.goto("");
@@ -57,6 +56,7 @@ test("cancelling the password of a new PDF keeps the current one", async ({ page
   await start(page, "links.pdf", createLinkedPdf());
   await expect(pageTotal(page)).toHaveText("3");
   await choosePdf(page, "locked.pdf", lockedPdf());
+  await page.locator("#confirmReplace").click();
   await page.locator("#askDialogCancel").click();
   await expect(pageTotal(page)).toHaveText("3");
   await expect(page.locator("#fileLabel")).toHaveText("links.pdf");

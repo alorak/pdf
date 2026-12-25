@@ -62,7 +62,7 @@ test("P0/P1 regression: browser backup, corrupt import rejection and complete re
     await saveWorkspaceData({...before.state,items},before.revision);
   });
   await page.reload();
-  await expect(page.locator("#pageTotal")).toHaveText("0");
+  await expect(page.locator("#pageTotal")).toHaveText("—");
   await page.locator("#menuButton").click();
   await page.locator("#openLibrary").click();
   const safeBackup={name:"safe.pdfworkspace",mimeType:"application/octet-stream",buffer:bytes};

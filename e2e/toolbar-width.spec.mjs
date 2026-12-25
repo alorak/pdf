@@ -5,7 +5,6 @@ async function openPdf(page, pages) {
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
   await (await chooser).setFiles({ name: "pages.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(pages)) });
-  await page.locator("#confirmReplace").click();
 }
 
 test("a narrow window shortens the file name and never hides paging, search or the view menus", async ({ page }) => {
@@ -16,7 +15,6 @@ test("a narrow window shortens the file name and never hides paging, search or t
     name: "Fizik Bilgili Vekil Modeller Mikroşerit Yama Anten (1).pdf",
     mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(120)),
   });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText("120");
   // The desktop app on macOS also keeps room for the window buttons.
   await page.addStyleTag({ content: ".brand { padding-left: 72px; }" });

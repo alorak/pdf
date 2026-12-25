@@ -87,7 +87,6 @@ for (const item of cases) {
     await picker.setFiles(item.path ?? {
       name: item.id + ".pdf", mimeType: "application/pdf", buffer: bytes,
     });
-    await page.locator("#confirmReplace").click();
     const expectedPages = item.kind === "jbig2" ? 1 : 3;
     await expect(page.locator("#pageTotal")).toHaveText(String(expectedPages), { timeout: 60_000 });
     const pages = [...new Set([1,Math.ceil(expectedPages/2),expectedPages])];

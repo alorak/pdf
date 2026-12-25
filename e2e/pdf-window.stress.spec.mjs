@@ -13,7 +13,6 @@ test(`P2.4 windowed reader: ${count} pages navigate correctly without 1000+ page
   await chooser.setFiles({
     name: "p2-4-windowed.pdf", mimeType: "application/pdf", buffer: generatePdfFixture(count),
   });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText(String(count), { timeout: 120000 });
   await expect(page.locator("#pages")).toHaveClass(/virtual-pages/);
   await expect.poll(() => page.locator(".page-surface canvas").count(), { timeout: 25000 }).toBeGreaterThan(0);

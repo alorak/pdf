@@ -11,11 +11,8 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 /** Texts alorak/alpdf puts into index.html in place of the browser wording. */
 const DESKTOP_TEXTS = [
-  "PDF dosyaları ve yer imleri bu uygulamada her workspace için ayrı saklanır. Uygulamayı kaldırmadan önce yedek al.",
-  "içindeki PDF ve kaydedilmiş tüm metin yer imleri bu uygulamadan silinecek. Diğer workspace'ler korunacak.",
-  "İşletim sisteminin bu uygulamaya ayırdığı tahmini alan.",
-  "Depolama kotası",
-  "Depolama kotası · tahmini",
+  "PDF dosyaları ve yer imleri bu uygulamada her çalışma alanı için ayrı saklanır. Uygulamayı kaldırmadan önce yedek al.",
+  "içindeki PDF ve kaydedilmiş tüm metin yer imleri bu uygulamadan silinecek. Diğer çalışma alanları korunacak.",
 ];
 /** Names that read the same in every language. */
 const NAMES = new Set(["pdf", "W1", "English", "Türkçe", "Deutsch", "Español", "Français", "Italiano"]);

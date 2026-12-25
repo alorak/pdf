@@ -18,22 +18,6 @@ export function classifyLibraryPdfs(records, workspaceItems) {
   });
 }
 
-/** Approximate localStorage payload (UTF-16 key/value characters), not disk allocation. */
-export function measureLocalStorage(storage) {
-  try {
-    let bytes = 0;
-    for (let index = 0; index < storage.length; index++) {
-      const key = storage.key(index);
-      if (key === null) continue;
-      const value = storage.getItem(key);
-      bytes += 2 * (key.length + (value?.length ?? 0));
-    }
-    return { bytes, keys: storage.length };
-  } catch {
-    return null;
-  }
-}
-
 export function formatBytes(value) {
   if (!Number.isFinite(value) || value < 0) return "—";
   if (value < 1024) return `${value} B`;
@@ -50,11 +34,7 @@ export function libraryWorkspaceSlots(state, max = MAX_WORKSPACES, bagId = activ
     id: workspace.id,
     workspace,
   }));
-  const missing = Math.max(0, max - existing.length);
-  return [...existing, ...Array.from({ length: missing }, (_, index) => ({
-    id: state.nextId + index,
-    workspace: null,
-  }))];
+  return existing.length < max ? [...existing, { id: state.nextId, workspace: null }] : existing;
 }
 
 /**

@@ -112,8 +112,6 @@ async function openFixture(page, fixture, filename, directory) {
   await writeFile(path, fixture);
   const time = performance.now();
   await picker.setFiles(path);
-  await expect(page.locator("#confirmReplace")).toBeVisible();
-  await page.locator("#confirmReplace").click();
   // The click starts asynchronous PDF reading and persistence; it is not a
   // signal that Chromium has finished reading the file. Fixture teardown owns
   // cleanup, so neither reading nor rendering races with unlink().

@@ -23,7 +23,7 @@ import { samePdfContent, replacementWorkspaceState } from "./pdf-replacement.js"
 import { initializeWorkspaceData, readWorkspaceData, saveWorkspaceData, writeWorkspaceAndPdf,
   getAllStoredPdfs, readWorkspaceBundle, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup,
   inspectWorkspaceIntegrity, deleteOrphanPdfSafe, deleteWorkspaceBagData } from "./workspace-data.js";
-import { classifyLibraryPdfs, measureLocalStorage, formatBytes, libraryWorkspaceSlots, libraryBookmarkSummary, paginateLibraryBookmarkPages } from "./library-utils.js";
+import { classifyLibraryPdfs, formatBytes, libraryWorkspaceSlots, libraryBookmarkSummary, paginateLibraryBookmarkPages } from "./library-utils.js";
 import { linkedPickerWindow, isOutsideDialogRect } from "./linked-picker-utils.js";
 import { openLinkedDocument, isLinkedOnlyWorkspace, workspaceDocumentName } from "./linked-document.js";
 import { exportLinkedPages } from "./pdf-export.js";
@@ -92,12 +92,10 @@ const ui = {
   linkedPagePickerGrid: $("linkedPagePickerGrid"), linkedSelectionCount: $("linkedSelectionCount"),
   linkedPickerPrev: $("linkedPickerPrev"), linkedPickerNext: $("linkedPickerNext"),
   linkedPickerPageLabel: $("linkedPickerPageLabel"), linkedPagesMessage: $("linkedPagesMessage"),
-  libraryPdfSize: $("libraryPdfSize"), libraryPdfCount: $("libraryPdfCount"),
-  libraryLocalSize: $("libraryLocalSize"), libraryLocalCount: $("libraryLocalCount"),
-  libraryTotalSize: $("libraryTotalSize"), libraryOrphanCount: $("libraryOrphanCount"),
+  librarySummary: $("librarySummary"), libraryStorageWarning: $("libraryStorageWarning"),
+  libraryOrphanCount: $("libraryOrphanCount"),
   libraryList: $("libraryList"), libraryWorkspaceGrid: $("libraryWorkspaceGrid"),
-  libraryWorkspaceCount: $("libraryWorkspaceCount"), libraryQuotaText: $("libraryQuotaText"),
-  libraryQuotaProgress: $("libraryQuotaProgress"), libraryPersistenceStatus: $("libraryPersistenceStatus"),
+  libraryWorkspaceCount: $("libraryWorkspaceCount"),
   libraryPersist: $("libraryPersist"),
   backupExport: $("backupExport"), backupImport: $("backupImport"), backupFile: $("backupFile"),
   backupStatus: $("backupStatus"), integrityStatus: $("integrityStatus"), integrityRefresh: $("integrityRefresh"),
@@ -243,8 +241,8 @@ async function handlePersistenceFailure(error) {
 }
 function persistWorkspaces() {
   if (!persistenceReady || persistenceFailed || staleExternalRevision) {
-    showToast(t("Workspace kaydedilemedi. Diğer sekmeleri kapatıp sayfayı yenile."));
-    return Promise.reject(new Error(t("Workspace kayıtları kilitlendi")));
+    showToast(t("Çalışma alanı kaydedilemedi. Diğer sekmeleri kapatıp sayfayı yenile."));
+    return Promise.reject(new Error(t("Çalışma alanı kayıtları kilitlendi")));
   }
   // Each immutable snapshot is committed in order; compare-and-swap revision
   // prevents any other tab from silently overwriting this tab's changes.
@@ -275,11 +273,10 @@ async function initializePersistence() {
     renderWorkspaceSidebar();
     applyWorkspaceView();
     await restoreWorkspacePdf(workspaces.activeId);
-    if (loaded.migrated) showToast(t("Workspace ve yer imleri IndexedDB'ye güvenle aktarıldı."));
   } catch (error) {
     console.error("Workspace IndexedDB initialisation failed:", error);
     persistenceFailed = true;
-    showToast(t("IndexedDB açılamadı: değişiklikler kaydedilmeyecek. Tarayıcı depolama ayarlarını kontrol et."));
+    showToast(t("Kayıtlar açılamadı: değişiklikler kaydedilmeyecek. Tarayıcı depolama ayarlarını kontrol et."));
     renderWorkspaceSidebar();
     applyWorkspaceView();
   } finally {
@@ -289,7 +286,7 @@ async function initializePersistence() {
 workspaceBroadcast?.addEventListener("message", (event) => {
   if (event.data?.revision > workspaceRevision) {
     staleExternalRevision = true;
-    showToast(t("Workspace başka sekmede değişti. Çakışmayı önlemek için sayfayı yenile."));
+    showToast(t("Çalışma alanı başka sekmede değişti. Çakışmayı önlemek için sayfayı yenile."));
   }
 });
 
@@ -355,11 +352,11 @@ function renderWorkspaceSidebar() {
   ui.emptyAddPages.hidden = Boolean(active?.fileName || active?.mode === "pdf");
   if (isLinkedOnlyWorkspace(active)) {
     ui.emptyHeading.textContent = t("Sayfalarını ekle, okumaya başla.");
-    ui.emptyDescription.textContent = t("Diğer workspace'lerdeki PDF'lerden sayfalar seç. Kaynak dosyalar korunur.");
+    ui.emptyDescription.textContent = t("Diğer çalışma alanlarındaki PDF'lerden sayfalar seç. Kaynak dosyalar korunur.");
     ui.emptyDropHint.hidden = true;
   } else {
     ui.emptyHeading.textContent = t("PDF dosyanı aç, okumaya başla.");
-    ui.emptyDescription.textContent = t("Bilgisayarından PDF açabilir veya başka workspace'lerden sayfa seçebilirsin.");
+    ui.emptyDescription.textContent = t("Bilgisayarından PDF açabilir veya başka çalışma alanlarından sayfa seçebilirsin.");
     ui.emptyDropHint.hidden = false;
   }
   const locked = active?.id === lockedWorkspaceId && Boolean(active.fileName);
@@ -372,7 +369,7 @@ function renderWorkspaceSidebar() {
   renderBagSelect(ui.sidebarBagSelect, activeWorkspaceBagId(workspaces));
   ui.workspaceCount.textContent = `${bagItems.length} / ${MAX_WORKSPACES}`;
   ui.createWorkspace.disabled = bagItems.length >= MAX_WORKSPACES;
-  ui.createWorkspace.title = ui.createWorkspace.disabled ? t("En fazla {0} workspace oluşturulabilir", MAX_WORKSPACES) : t("Yeni çalışma alanı");
+  ui.createWorkspace.title = ui.createWorkspace.disabled ? t("En fazla {0} çalışma alanı oluşturulabilir", MAX_WORKSPACES) : t("Yeni çalışma alanı");
   updateThumbnailFilter();
   ui.workspaceList.replaceChildren();
   for (const item of bagItems) {
@@ -380,9 +377,6 @@ function renderWorkspaceSidebar() {
     button.type = "button";
     button.className = "workspace-choice" + (item.id === workspaces.activeId ? " active" : "");
     button.setAttribute("aria-current", item.id === workspaces.activeId ? "true" : "false");
-    const number = document.createElement("span");
-    number.className = "workspace-number";
-    number.textContent = String(item.id);
     const metadata = document.createElement("span");
     metadata.className = "workspace-meta";
     const title = document.createElement("strong");
@@ -398,7 +392,7 @@ function renderWorkspaceSidebar() {
       button.classList.add("is-empty");
       title.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2h.01"/></svg>');
     }
-    button.append(number, metadata);
+    button.append(metadata);
     button.addEventListener("click", () => changeWorkspace(item.id));
     const open = document.createElement("button");
     open.type = "button";
@@ -479,7 +473,7 @@ async function restoreWorkspacePdf(workspaceId) {
   }
   if (!saved.fileName) return;
   const generation = state.generation;
-  setLoading(true, t("Workspace PDF'si geri yükleniyor…"));
+  setLoading(true, t("Çalışma alanının PDF'si geri yükleniyor…"));
   try {
     const file = workspaceFiles.get(workspaceId) || await loadWorkspacePdf(workspaceId);
     if (generation !== state.generation || workspaces.activeId !== workspaceId) return;
@@ -550,9 +544,9 @@ async function openLinkedWorkspaceReader(baseFile = null) {
     ui.pdfInfoButton.disabled = true;
     const missingCount = linkedDoc.missing?.length || 0;
     ui.status.textContent = missingCount
-      ? t("{0} sayfa · {1} kaynak sayfa eksik; Library'den bağlantıları denetle", linkedDoc.numPages, missingCount)
-      : t("{0} sayfa · PDF'ler kaynak workspace'lerde", linkedDoc.numPages);
-    if (missingCount) showToast(t("{0} kaynak sayfa bulunamadı. Eksik sayfalar işaretlendi; Library > Kayıtları denetle ile yönetebilirsin.", missingCount));
+      ? t("{0} sayfa · {1} kaynak sayfa eksik; Kitaplıktan bağlantıları denetle", linkedDoc.numPages, missingCount)
+      : t("{0} sayfa · PDF'ler kaynak çalışma alanlarında", linkedDoc.numPages);
+    if (missingCount) showToast(t("{0} kaynak sayfa bulunamadı. Eksik sayfalar işaretlendi; Kitaplık > Kayıtları denetle ile yönetebilirsin.", missingCount));
     createPageElements();
     updateSettingsView();
     updateToolbar();
@@ -578,7 +572,7 @@ function dependencyWarning(workspaceId) {
   if (!links.length) return "";
   const groups = groupDependentLinks(links);
   const detail = groups.map(group => t("W{0} ({1} sayfa)", group.workspaceId, group.pages.length)).join(", ");
-  return t("DİKKAT: Bu PDF {0} çalışma alanında {1} sayfaya kaynaklık ediyor: {2}. Değiştirme/silme sonrasında kaynak bağlantıları geçersiz kalabilir. Bağlantılar ve yer imleri otomatik silinmez; Library > Kayıtları denetle üzerinden yönetebilirsin.", groups.length, links.length, detail);
+  return t("DİKKAT: Bu PDF {0} çalışma alanında {1} sayfaya kaynaklık ediyor: {2}. Değiştirme/silme sonrasında kaynak bağlantıları geçersiz kalabilir. Bağlantılar ve yer imleri otomatik silinmez; Kitaplık > Kayıtları denetle üzerinden yönetebilirsin.", groups.length, links.length, detail);
 }
 
 function askDeleteWorkspace(id) {
@@ -616,10 +610,10 @@ async function confirmDeleteWorkspace() {
     ui.deleteWorkspaceDialog.close();
     pendingDeleteWorkspaceId = null;
     if (wasActive) void restoreWorkspacePdf(workspaces.activeId);
-    showToast(t("Workspace PDF'si ve yer imleri silindi."));
+    showToast(t("Çalışma alanının PDF'si ve yer imleri silindi."));
   } catch (error) {
     console.warn("Workspace delete failed:", error);
-    showToast(t("Workspace silinemedi. Tarayıcı depolamasını kontrol edip tekrar dene."));
+    showToast(t("Çalışma alanı silinemedi. Tarayıcı depolamasını kontrol edip tekrar dene."));
   } finally {
     ui.confirmDeleteWorkspace.disabled = false;
     ui.cancelDeleteWorkspace.disabled = false;
@@ -632,7 +626,7 @@ async function askToOpen(file = null, workspaceId = workspaces.activeId) {
   const workspace = workspaces.items.find((item) => item.id === workspaceId);
   if (!workspace) return;
   if (isLinkedOnlyWorkspace(workspace)) {
-    showToast(t("Bu workspace yalnızca başka PDF'lerden sayfa kabul ediyor."));
+    showToast(t("Bu çalışma alanı yalnızca başka PDF'lerden sayfa kabul ediyor."));
     return;
   }
   hideSelectionMenu();
@@ -663,19 +657,22 @@ async function askToOpen(file = null, workspaceId = workspaces.activeId) {
   }
   if (!workspaces.items.some(item => item.id === workspaceId) ||
       workspaces.items.find(item => item.id === workspaceId)?.fileName !== workspace.fileName) {
-    showToast(t("Workspace değişti. PDF seçimini yeniden yap."));
+    showToast(t("Çalışma alanı değişti. PDF seçimini yeniden yap."));
+    return;
+  }
+  // Nothing is lost in an empty workspace, so there is nothing to ask.
+  if (!workspace.fileName && !workspace.notes.length) {
+    void openPdfForWorkspace(file, workspaceId);
     return;
   }
   pendingDropFile = file;
   pendingOpenWorkspaceId = workspaceId;
   ui.replaceWorkspaceName.textContent = workspaceDisplayName(workspace);
   const hasPdf = Boolean(workspace.fileName);
-  ui.replaceTitle.textContent = hasPdf ? t("Mevcut PDF değiştirilsin mi?") : t("Bu workspace'e PDF açılsın mı?");
+  ui.replaceTitle.textContent = hasPdf ? t("Mevcut PDF değiştirilsin mi?") : t("Bu çalışma alanına PDF açılsın mı?");
   ui.replaceMessage.textContent = hasPdf
-    ? (" " + t("çalışma alanında “{0}” adlı PDF bulunuyor. Farklı PDF başarıyla kaydedilirse eski PDF, yer imleri ve metin vurguları silinecek. Devam edilsin mi? Diğer workspace'ler korunacak.", workspace.fileName))
-    : workspace.notes.length
-      ? (" " + t("çalışma alanına PDF kaydedildiğinde önceki yer imleri temizlenecek. Devam edilsin mi?"))
-      : (" " + t("çalışma alanına seçilen PDF kaydedilsin mi?"));
+    ? (" " + t("çalışma alanında “{0}” adlı PDF bulunuyor. Farklı PDF başarıyla kaydedilirse eski PDF, yer imleri ve metin vurguları silinecek. Devam edilsin mi? Diğer çalışma alanları korunacak.", workspace.fileName))
+    : (" " + t("çalışma alanına PDF kaydedildiğinde önceki yer imleri temizlenecek. Devam edilsin mi?"));
   ui.confirmReplace.textContent = hasPdf ? t("Evet, PDF'yi değiştir") : t("PDF'yi aç");
   const warning = hasPdf ? dependencyWarning(workspaceId) : "";
   ui.replaceWorkspaceDependents.textContent = warning;
@@ -709,7 +706,7 @@ async function openExternalPdf(file) {
     if (!target) {
       const next = addWorkspace(workspaces);
       if (next === workspaces) {
-        showToast(t("Bu çantada boş workspace kalmadı. Yeni bir çanta oluştur veya bir workspace'i boşalt."));
+        showToast(t("Bu çantada boş çalışma alanı kalmadı. Yeni bir çanta oluştur veya bir çalışma alanını boşalt."));
         return;
       }
       target = activeWorkspace(next);
@@ -750,7 +747,7 @@ function openPdfForWorkspace(file, workspaceId) {
   if (!file || !workspaces.items.some((item) => item.id === workspaceId)) return;
   closeLibrary();
   if (isLinkedOnlyWorkspace(workspaces.items.find((item) => item.id === workspaceId))) {
-    showToast(t("Bu workspace'e PDF eklenemez; yalnızca sayfa eklenebilir."));
+    showToast(t("Bu çalışma alanına PDF eklenemez; yalnızca sayfa eklenebilir."));
     return;
   }
   if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
@@ -1035,7 +1032,7 @@ function togglePageBookmark() {
     page, fileName: workspaceDocumentName(activeWorkspace(workspaces)), savedAt: Date.now(),
   });
   if (next === current) {
-    showToast(t("Bir workspace en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
+    showToast(t("Bir çalışma alanı en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
     return;
   }
   updateWorkspaces(next);
@@ -1088,11 +1085,11 @@ function saveContextText() {
   hideSelectionMenu();
   if (next !== current) window.getSelection()?.removeAllRanges();
   if (next === current) {
-    showToast(t("Bir workspace en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
+    showToast(t("Bir çalışma alanı en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
     return;
   }
   updateWorkspaces(next);
-  showToast(t("Seçilen metin workspace'e kaydedildi."));
+  showToast(t("Seçilen metin çalışma alanına kaydedildi."));
 }
 
 function applyWorkspaceView() {
@@ -1490,11 +1487,11 @@ function updateToolbar() {
   ui.zoomIn.disabled = !hasDoc || state.scale >= MAX_SCALE;
   ui.zoomOut.disabled = !hasDoc || state.scale <= MIN_SCALE;
   // A page number being typed stays, even when a page is drawn meanwhile.
-  if (!pageInputEdited) ui.pageInput.value = shownIndex < 0 && hasDoc ? "" : String(state.current);
-  ui.pageInput.placeholder = shownIndex < 0 && hasDoc ? "—" : "";
+  if (!pageInputEdited) ui.pageInput.value = shownIndex < 0 ? "" : String(state.current);
+  ui.pageInput.placeholder = shownIndex < 0 ? "—" : "";
   ui.pageInput.max = String(Math.max(1, state.pageCount));
   syncPageFieldWidth();
-  ui.pageTotal.textContent = String(state.pageCount);
+  ui.pageTotal.textContent = hasDoc ? String(state.pageCount) : "—";
   ui.zoomInput.value = String(Math.round(state.scale * 100));
   ui.customZoom.classList.toggle("is-selected", hasDoc && state.fit === "custom");
   ui.zoomRange.value = String(Math.round(state.scale * 100));
@@ -2878,7 +2875,7 @@ function toggleLinkedPickerPage(session, page, button, check) {
     const target = workspaces.items.find(item => item.id === session.targetId);
     const remaining = MAX_LINKED_PAGES - (target?.linkedPages?.length || 0);
     if (session.selected.size >= remaining) {
-      linkedPickerMessage(t("Bu workspace en fazla {0} bağlantılı sayfa tutabilir.", MAX_LINKED_PAGES));
+      linkedPickerMessage(t("Bu çalışma alanı en fazla {0} bağlantılı sayfa tutabilir.", MAX_LINKED_PAGES));
       return;
     }
     session.selected.add(page);
@@ -3026,14 +3023,14 @@ function openAddLinkedPagesDialog() {
   if (!sources.length) {
     const empty = document.createElement("p");
     empty.className = "linked-picker-empty";
-    empty.textContent = t("Diğer workspace'lerde kayıtlı PDF yok.");
+    empty.textContent = t("Diğer çalışma alanlarında kayıtlı PDF yok.");
     ui.linkedSourceGrid.append(empty);
   }
   const notice = document.createElement("p");
   notice.className = "linked-picker-empty";
   notice.textContent = sources.length
     ? t("Önce bir kaynak PDF kapağı seç.")
-    : t("Önce başka bir workspace'e PDF ekle.");
+    : t("Önce başka bir çalışma alanına PDF ekle.");
   ui.linkedPagePickerGrid.append(notice);
   linkedPickerMessage(t("PDF kopyalanmaz. Seçtiğin sayfalar kaynak çalışma alanına bağlantı olarak eklenir."));
   ui.addLinkedPagesDialog.showModal();
@@ -3064,7 +3061,7 @@ async function confirmAddLinkedPages() {
       sourceWorkspaceId: session.sourceId, sourceFileName: stored.name,
       sourceSize: stored.size, sourceLastModified: stored.lastModified, pages,
     });
-    if (next === workspaces) throw new Error(t("Sayfalar zaten eklenmiş veya workspace sınırına ulaşılmış."));
+    if (next === workspaces) throw new Error(t("Sayfalar zaten eklenmiş veya çalışma alanı sınırına ulaşılmış."));
     const added = activeWorkspace(next).linkedPages.length - activeWorkspace(workspaces).linkedPages.length;
     if (added !== pages.length) throw new Error(t("Seçilen sayfaların tümü eklenemedi."));
     workspaces = next;
@@ -3283,7 +3280,7 @@ function renderLibraryBookmarkModal() {
   if (!current.items.length) {
     const empty = document.createElement("p");
     empty.className = "library-bookmark-empty";
-    empty.textContent = t("Bu workspace'te kayıtlı sayfa veya metin yer imi bulunmuyor.");
+    empty.textContent = t("Bu çalışma alanında kayıtlı sayfa veya metin yer imi bulunmuyor.");
     fragment.append(empty);
   }
   for (const group of current.items) {
@@ -3332,7 +3329,7 @@ async function navigateToLibraryBookmark(workspaceId, fileName, page) {
   const workspace = workspaces.items.find((entry) => entry.id === workspaceId);
   if (!workspace || !fileName || workspaceDocumentName(workspace) !== fileName
     || !libraryBookmarkSummary(workspace).pages.some((item) => item.page === page)) {
-    showToast(t("Yer imi artık mevcut değil. Library'yi yeniden açıp kontrol et."));
+    showToast(t("Yer imi artık mevcut değil. Kitaplığı yeniden açıp kontrol et."));
     return;
   }
   ui.libraryBookmarksDialog.close();
@@ -3381,8 +3378,8 @@ function buildLibraryWorkspaceCards(records) {
     if (!workspace) card.classList.add("is-uncreated");
     if (workspace && workspace.id === workspaces.activeId) card.classList.add("is-active");
     const label = workspace
-      ? t("W{0}: {1} çalışma alanını aç", workspace.id, workspace.fileName || t("Boş workspace"))
-      : t("Yeni workspace oluştur (W{0})", slot.id);
+      ? t("W{0}: {1} çalışma alanını aç", workspace.id, workspace.fileName || t("Boş çalışma alanı"))
+      : t("Yeni çalışma alanı oluştur (W{0})", slot.id);
     select.setAttribute("aria-label", label);
     select.title = label;
 
@@ -3398,7 +3395,7 @@ function buildLibraryWorkspaceCards(records) {
     message.className = "message";
     message.textContent = record ? t("Önizleme…") :
       linkedCount ? t("{0} ek sayfa", linkedCount) :
-      workspace?.fileName ? t("PDF kaydı bulunamadı") : workspace ? t("Workspace'i aç") : t("Yeni workspace");
+      workspace?.fileName ? t("PDF kaydı bulunamadı") : workspace ? t("Çalışma alanını aç") : t("Yeni çalışma alanı");
     placeholder.append(symbol, message);
     preview.append(placeholder);
 
@@ -3428,15 +3425,16 @@ function buildLibraryWorkspaceCards(records) {
     workspaceName.textContent = `W${slot.id}`;
     const size = document.createElement("small");
     size.textContent = record ? formatBytes(record.size) :
-      workspace ? (linkedCount ? t("{0} ek sayfa", linkedCount) : t("{0} kayıt", workspace.notes.length)) : t("Oluşturulmadı");
+      workspace ? (linkedCount ? t("{0} ek sayfa", linkedCount) : t("{0} kayıt", workspace.notes.length)) : "";
     title.append(workspaceName, size);
     const filename = document.createElement("span");
     filename.className = "library-workspace-file";
     filename.textContent = record?.name || workspace?.fileName
-      || (workspace ? (linkedCount ? t("Bağlantılı PDF sayfaları") : t("Boş workspace")) : t("Oluşturmak için tıkla"));
+      || (workspace ? (linkedCount ? t("Bağlantılı PDF sayfaları") : t("Boş çalışma alanı")) : "");
     filename.title = filename.textContent;
     footer.append(title, filename);
-    select.append(preview, footer);
+    select.append(preview);
+    if (workspace) select.append(footer);
     select.addEventListener("click", () => {
       // Navigation never chooses an import method. The empty reader lets users
       // choose between a local PDF and pages from another workspace.
@@ -3516,7 +3514,7 @@ async function renderLibraryPreview({ record, canvas, placeholder }, requestId) 
     } catch { /* A failed cache export must never hide a successfully drawn thumbnail. */ }
   } catch (error) {
     if (isCurrent()) {
-      console.warn("Library preview failed:", error);
+      console.warn("Kitaplık preview failed:", error);
       placeholder.querySelector(".message").textContent = isPasswordError(error) ? t("Parola korumalı") : t("Önizleme yok");
     }
   } finally {
@@ -3552,8 +3550,8 @@ function makeLibraryPdfRow(record) {
   name.title = record.name;
   const meta = document.createElement("small");
   meta.textContent = `${formatBytes(record.size)} · ${record.orphan
-    ? (record.workspace ? t("W{0} · ilişkisiz kayıt", record.workspaceId) : t("W{0} · workspace silinmiş", record.workspaceId))
-    : t("W{0} · workspace'e bağlı", record.workspaceId)}`;
+    ? (record.workspace ? t("W{0} · ilişkisiz kayıt", record.workspaceId) : t("W{0} · çalışma alanı silinmiş", record.workspaceId))
+    : t("W{0} · çalışma alanına bağlı", record.workspaceId)}`;
   details.append(name, meta);
   const status = document.createElement("span");
   status.className = "library-file-status" + (record.orphan ? " is-orphan" : "");
@@ -3577,12 +3575,7 @@ async function refreshLibrary() {
   ui.libraryList.setAttribute("aria-busy", "true");
   ui.libraryWorkspaceGrid.setAttribute("aria-busy", "true");
   ui.libraryList.textContent = t("PDF kayıtları okunuyor…");
-  let local;
-  try { local = measureLocalStorage(window.localStorage); }
-  catch { local = null; }
-  ui.libraryLocalSize.textContent = local ? formatBytes(local.bytes) : t("Kullanılamıyor");
-  ui.libraryLocalCount.textContent = local ? t("{0} anahtar", local.keys) : t("Erişim engellendi");
-  void updateLibraryQuota(requestId);
+  void updateLibraryStorage(requestId);
   try {
     const records = await listWorkspacePdfs();
     if (requestId !== libraryRequestId) return;
@@ -3591,9 +3584,7 @@ async function refreshLibrary() {
     const orphans = classified.filter((record) => record.orphan)
       .sort((a, b) => a.name.localeCompare(b.name, locale));
     const orphanBytes = orphans.reduce((total, record) => total + record.size, 0);
-    ui.libraryPdfSize.textContent = formatBytes(pdfBytes);
-    ui.libraryPdfCount.textContent = `${classified.length} PDF`;
-    ui.libraryTotalSize.textContent = local ? formatBytes(pdfBytes + local.bytes) : "—";
+    ui.librarySummary.textContent = `${classified.length} PDF · ${formatBytes(pdfBytes)}`;
     ui.libraryOrphanCount.textContent = `${orphans.length} · ${formatBytes(orphanBytes)}`;
 
     const previews = buildLibraryWorkspaceCards(classified);
@@ -3601,7 +3592,7 @@ async function refreshLibrary() {
     if (!orphans.length) {
       const empty = document.createElement("p");
       empty.className = "library-empty";
-      empty.textContent = t("Workspace'e bağlı olmayan PDF bulunmuyor.");
+      empty.textContent = t("Çalışma alanına bağlı olmayan PDF bulunmuyor.");
       ui.libraryList.append(empty);
     } else {
       orphans.forEach((record) => ui.libraryList.append(makeLibraryPdfRow(record)));
@@ -3609,11 +3600,9 @@ async function refreshLibrary() {
     startLibraryPreviews(previews, requestId);
   } catch (error) {
     if (requestId !== libraryRequestId) return;
-    console.warn("Library load failed:", error);
+    console.warn("Kitaplık load failed:", error);
     buildLibraryWorkspaceCards([]);
-    ui.libraryPdfSize.textContent = t("Kullanılamıyor");
-    ui.libraryPdfCount.textContent = t("PDF kayıtları okunamadı");
-    ui.libraryTotalSize.textContent = "—";
+    ui.librarySummary.textContent = t("PDF kayıtları okunamadı");
     ui.libraryOrphanCount.textContent = "—";
     ui.libraryList.textContent = t("Sahipsiz PDF'ler okunamadı. Tarayıcı depolama izinlerini kontrol edip yeniden dene.");
   } finally {
@@ -3624,39 +3613,18 @@ async function refreshLibrary() {
   }
 }
 
-async function updateLibraryQuota(requestId) {
-  ui.libraryPersist.hidden = true;
-  if (!navigator.storage?.estimate) {
-    ui.libraryQuotaText.textContent = t("Bu tarayıcıda desteklenmiyor");
-    ui.libraryPersistenceStatus.textContent = t("Kalıcı depolama API'si kullanılamıyor");
-    return;
-  }
+/** Only speaks up when there is something to do: little space, or records the browser may delete. */
+async function updateLibraryStorage(requestId) {
   try {
-    const estimate = await navigator.storage.estimate();
+    const { usage, quota } = await navigator.storage.estimate();
+    const persisted = await navigator.storage.persisted();
     if (requestId !== libraryRequestId) return;
-    const usage = estimate.usage;
-    const quota = estimate.quota;
-    if (!Number.isFinite(usage) || !Number.isFinite(quota) || quota <= 0) {
-      ui.libraryQuotaText.textContent = t("Kota bilgisi yok");
-      ui.libraryQuotaProgress.value = 0;
-    } else {
-      const percent = Math.min(100, 100 * usage / quota);
-      ui.libraryQuotaText.textContent = `${formatBytes(usage)} / ${formatBytes(quota)}`;
-      ui.libraryQuotaProgress.value = percent;
-      ui.libraryQuotaProgress.title = t("Kota kullanımı: %{0}", percent.toLocaleString(locale, { maximumFractionDigits: 1 }));
-    }
-    const persisted = typeof navigator.storage.persisted === "function"
-      ? await navigator.storage.persisted() : null;
-    if (requestId !== libraryRequestId) return;
-    ui.libraryPersistenceStatus.textContent = persisted === true
-      ? t("Kalıcı depolama açık")
-      : t("Standart depolama");
-    ui.libraryPersist.hidden = persisted === true || typeof navigator.storage.persist !== "function";
+    const low = quota > 0 && usage / quota >= 0.8;
+    ui.libraryStorageWarning.hidden = !low;
+    ui.libraryStorageWarning.textContent = low ? t("Depolama alanı azalıyor: {0} / {1}", formatBytes(usage), formatBytes(quota)) : "";
+    ui.libraryPersist.hidden = persisted;
   } catch (error) {
-    if (requestId !== libraryRequestId) return;
-    console.warn("Storage quota unavailable:", error);
-    ui.libraryQuotaText.textContent = t("Kota okunamadı");
-    ui.libraryPersistenceStatus.textContent = t("Depolama durumu öğrenilemedi.");
+    console.warn("Storage state unavailable:", error);
   }
 }
 
@@ -3844,7 +3812,7 @@ async function renderSourceRelations() {
   const container = document.createDocumentFragment();
   if (!grouped.size) {
     const empty = document.createElement("p");
-    empty.textContent = t("Başka workspace'lerden kullanılan PDF sayfası bulunmuyor.");
+    empty.textContent = t("Başka çalışma alanlarından kullanılan PDF sayfası bulunmuyor.");
     container.append(empty);
   }
   for (const group of grouped.values()) {
@@ -3890,7 +3858,7 @@ ui.exportLinkedPdf.addEventListener("click", async () => {
   try {
     await waitForWorkspaceSaves();
     const latest = await readWorkspaceData();
-    if (latest.revision !== workspaceRevision) throw new Error(t("Workspace başka sekmede değişti. Önce sayfayı yenile."));
+    if (latest.revision !== workspaceRevision) throw new Error(t("Çalışma alanı başka sekmede değişti. Önce sayfayı yenile."));
     const bytes = await exportLinkedPages({
       workspace: snapshot, workspaces: latest.state.items, loadFile: loadWorkspacePdf,
       isCancelled: () => state.generation !== generation || workspaceRevision !== revision
@@ -3928,7 +3896,7 @@ ui.backupExport.addEventListener("click", async () => {
       ui.backupStatus.textContent = t("Yedekleme iptal edildi.");
       return;
     }
-    ui.backupStatus.textContent = t("Yedek hazır · {0} PDF · {1} workspace · {2}", records.length, snapshot.state.items.length, formatBytes(blob.size));
+    ui.backupStatus.textContent = t("Yedek hazır · {0} PDF · {1} çalışma alanı · {2}", records.length, snapshot.state.items.length, formatBytes(blob.size));
   } catch (error) {
     console.warn("Workspace backup failed:", error);
     ui.backupStatus.textContent = t("Yedekleme başarısız: {0}", error?.message || error);
@@ -3950,7 +3918,7 @@ ui.backupFile.addEventListener("change", async () => {
     if (!await confirmAction({
       eyebrow: t("YEDEĞİ GERİ YÜKLE"), danger: true, confirmLabel: t("Evet, geri yükle"),
       title: t("Mevcut veriler değiştirilsin mi?"),
-      message: t("{0} workspace ve {1} PDF geri yüklenecek.\n{2}MEVCUT TÜM WORKSPACE'LER, PDF'LER VE YER İMLERİ DEĞİŞTİRİLECEK.\nDevam etmeden mevcut verilerini ayrıca yedeklediğinden emin misin?", parsed.state.items.length, parsed.records.length, warning),
+      message: t("{0} çalışma alanı ve {1} PDF geri yüklenecek.\n{2}MEVCUT TÜM ÇALIŞMA ALANLARI, PDF'LER VE YER İMLERİ DEĞİŞTİRİLECEK.\nDevam etmeden mevcut verilerini ayrıca yedeklediğinden emin misin?", parsed.state.items.length, parsed.records.length, warning),
     })) {
       ui.backupStatus.textContent = t("Geri yükleme iptal edildi. Mevcut veriler korunuyor.");
       return;
@@ -3971,7 +3939,7 @@ ui.backupFile.addEventListener("change", async () => {
     renderWorkspaceSidebar();
     await refreshLibrary();
     await restoreWorkspacePdf(workspaces.activeId);
-    ui.backupStatus.textContent = t("Yedek geri yüklendi · {0} PDF, {1} workspace", parsed.records.length, parsed.state.items.length);
+    ui.backupStatus.textContent = t("Yedek geri yüklendi · {0} PDF, {1} çalışma alanı", parsed.records.length, parsed.state.items.length);
     void refreshIntegrityReport();
   } catch (error) {
     console.warn("Backup import failed:", error);
@@ -4011,7 +3979,7 @@ function askMoveWorkspaceToBag(id) {
   const item = workspaces.items.find(entry => entry.id === id);
   if (!item) return;
   pendingMoveWorkspaceId = id;
-  ui.moveWorkspaceBagSummary.textContent = `W${id} · ${item.fileName || t("Boş workspace / sayfa derlemesi")}`;
+  ui.moveWorkspaceBagSummary.textContent = `W${id} · ${item.fileName || t("Boş çalışma alanı / sayfa derlemesi")}`;
   const targets = availableTargetBags(item);
   ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bagOption));
   ui.moveWorkspaceBagTarget.disabled = !targets.length;
@@ -4051,7 +4019,7 @@ async function confirmMoveWorkspaceToBag() {
     await refreshLibrary();
     showToast(t("W{0} taşındı. PDF ve yer imleri korundu.", id));
   } catch (error) {
-    ui.moveWorkspaceBagError.textContent = error.message || t("Workspace taşınamadı.");
+    ui.moveWorkspaceBagError.textContent = error.message || t("Çalışma alanı taşınamadı.");
   } finally {
     bagMutationBusy = false;
     ui.confirmMoveWorkspaceBag.disabled = false;
@@ -4067,11 +4035,11 @@ function askDeleteWorkspaceBag() {
   if (!bag || !plan) return;
   pendingDeleteBagId = bag.id;
   ui.deleteWorkspaceBagSummary.textContent =
-    t("\"{0}\" çantası: {1} workspace, {2} PDF ve {3} yer imi / vurgu kaydı silinecek.", bag.name, plan.workspaceIds.length, plan.pdfCount, plan.noteCount);
+    t("\"{0}\" çantası: {1} çalışma alanı, {2} PDF ve {3} yer imi / vurgu kaydı silinecek.", bag.name, plan.workspaceIds.length, plan.pdfCount, plan.noteCount);
   const affected = new Set(plan.externalLinks.map(link => link.workspaceId)).size;
   ui.deleteWorkspaceBagWarning.hidden = !affected;
   ui.deleteWorkspaceBagWarning.textContent = affected
-    ? t("Diğer çantalardaki {0} workspace'in {1} kaynak sayfa bağlantısı bozulacak. Bu workspace'ler ve yer imleri silinmez.", affected, plan.externalLinks.length)
+    ? t("Diğer çantalardaki {0} çalışma alanının {1} kaynak sayfa bağlantısı bozulacak. Bu çalışma alanları ve yer imleri silinmez.", affected, plan.externalLinks.length)
     : "";
   ui.deleteWorkspaceBagAcknowledged.checked = false;
   ui.confirmDeleteWorkspaceBag.disabled = true;
@@ -4963,7 +4931,7 @@ window.addEventListener("drop", (event) => {
   ui.dropOverlay.hidden = true;
   if (presentation) return;
   if (isLinkedOnlyWorkspace(activeWorkspace(workspaces))) {
-    showToast(t("Bu workspace'e PDF eklenemez. Sayfa ekle seçeneğini kullan."));
+    showToast(t("Bu çalışma alanına PDF eklenemez. Sayfa ekle seçeneğini kullan."));
     return;
   }
   const file = [...event.dataTransfer?.files || []].find((candidate) => candidate.name.toLowerCase().endsWith(".pdf") || candidate.type === "application/pdf");

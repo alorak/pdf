@@ -38,7 +38,6 @@ for(const kind of ["jpx-rgb16","icc-v4-rgb"]) {
     const chooserPromise=page.waitForEvent("filechooser");
     await page.locator("#emptyOpenButton").click();
     await(await chooserPromise).setFiles({name:kind+".pdf",mimeType:"application/pdf",buffer:bytes});
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText("1",{timeout:60_000});
     // Avoid cancelling initial PDF.js rendering while switching the zoom.
     await expect.poll(async()=>page.evaluate(()=>

@@ -49,7 +49,6 @@ for(const item of items){
     const pick=page.waitForEvent("filechooser");
     await page.locator("#emptyOpenButton").click();
     await(await pick).setFiles(pdfPath);
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText("1",{timeout:60_000});
     await expect.poll(async()=>page.evaluate(()=>
       Boolean(document.querySelector('.page-shell[data-index="0"] .page-surface canvas'))

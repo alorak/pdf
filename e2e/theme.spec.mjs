@@ -60,7 +60,6 @@ test("dark theme leaves the PDF page white and the file size is real", async ({ 
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
   await (await chooser).setFiles({ name: "theme.pdf", mimeType: "application/pdf", buffer });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText("2");
   expect(await background(page, ".topbar")).toBe("rgb(26, 32, 44)");
   expect(await background(page, ".page-surface")).toBe("rgb(255, 255, 255)");

@@ -8,7 +8,6 @@ async function openAtPage(page, pages, target) {
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
   await (await chooser).setFiles({ name: "long.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(pages)) });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText(String(pages));
   await page.locator("#pageInput").fill(String(target));
   await page.locator("#pageInput").press("Enter");
@@ -66,7 +65,7 @@ test("a PDF that loads behind the library still opens at its saved page", async 
   await page.reload();
   // Pointer input waits for the PDF at startup; the keyboard and native menus do not.
   await page.locator("#openLibrary").evaluate(button => button.click());
-  await expect(page.locator("#pageTotal")).toHaveText("0");
+  await expect(page.locator("#pageTotal")).toHaveText("—");
   await expect(page.locator("#pageTotal")).toHaveText("12", { timeout: 15000 });
   await page.waitForTimeout(500);
   await page.locator("#menuButton").click();

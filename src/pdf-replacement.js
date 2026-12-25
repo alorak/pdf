@@ -25,10 +25,10 @@ export async function samePdfContent(a, b, blockSize = 1024 * 1024) {
 /** Create an immutable prospective state; do not clear bookmarks until commit. */
 export function replacementWorkspaceState(current, workspaceId, nextName) {
   if (current?.activeId !== workspaceId || !activeWorkspace(current)) {
-    throw new Error(t("Workspace değişti; PDF değiştirme işlemi iptal edildi."));
+    throw new Error(t("Çalışma alanı değişti; PDF değiştirme işlemi iptal edildi."));
   }
   const active = activeWorkspace(current);
-  if (active.mode === "pages") throw new Error(t("Sayfa workspace'ine PDF yüklenemez."));
+  if (active.mode === "pages") throw new Error(t("Sayfa derlemesine PDF yüklenemez."));
   return setWorkspaceFile(clearActiveWorkspace(current), nextName);
 }
 
@@ -49,7 +49,7 @@ export function makePdfMetadataCommit(storage, storageKey, previousState, nextSt
       const current = storage.getItem(storageKey);
       // Avoid clobbering changes from another tab or a newer workspace update.
       if (current !== previous && current !== expected) {
-        throw new Error(t("Workspace verisi başka bir sekmede değişti. PDF değiştirilmedi."));
+        throw new Error(t("Çalışma alanı başka bir sekmede değişti. PDF değiştirilmedi."));
       }
       storage.setItem(storageKey, next);
       written = true;
@@ -58,7 +58,7 @@ export function makePdfMetadataCommit(storage, storageKey, previousState, nextSt
       if (!written) return;
       // Roll back only our own write; never overwrite a newer update.
       if (storage.getItem(storageKey) !== next) {
-        throw new Error(t("Workspace verisi eşzamanlı değişti; metadata otomatik geri alınamadı."));
+        throw new Error(t("Çalışma alanının verisi aynı anda değişti; bilgileri otomatik geri alınamadı."));
       }
       if (previous === null) storage.removeItem(storageKey);
       else storage.setItem(storageKey, previous);

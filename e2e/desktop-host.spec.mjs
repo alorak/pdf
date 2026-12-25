@@ -73,7 +73,7 @@ test("the workspace list names the PDF, and warns where there is none", async ({
   await openWithHost(page);
   const rows = page.locator(".workspace-choice");
   await page.locator("#menuButton").click();
-  await expect(rows).toHaveText(["1W1 - PDF yok"]);
+  await expect(rows).toHaveText(["W1 - PDF yok"]);
   await expect(rows.locator("svg")).toHaveCount(1);
   await page.locator("#closeSidebar").click();
   await openExternal(page, "first.pdf", 3);
@@ -83,7 +83,7 @@ test("the workspace list names the PDF, and warns where there is none", async ({
   await page.locator("#createWorkspace").click();
   if (!(await page.locator("#workspaceSidebar").evaluate(el => el.classList.contains("is-open")))) await page.locator("#menuButton").click();
   await expect(rows).toHaveText([
-    "1W1 - first.pdf0 yer imi, 0 ek sayfa", "2W2 - second.pdf0 yer imi, 0 ek sayfa", "3W3 - PDF yok",
+    "W1 - first.pdf0 yer imi, 0 ek sayfa", "W2 - second.pdf0 yer imi, 0 ek sayfa", "W3 - PDF yok",
   ]);
   await expect(rows.locator("small")).toHaveCount(2);
 });
