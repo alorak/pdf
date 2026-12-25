@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 /** Only addresses that are safe to hand to a browser or mail program. */
 export function safeLinkUrl(value) {
   try {
@@ -72,7 +73,7 @@ export function renderLinkLayer(targets, { onOpenUrl, onFollow }) {
         if (onOpenUrl) link.addEventListener("click", event => { event.preventDefault(); onOpenUrl(target.url); });
       } else {
         link.setAttribute("role", "link");
-        link.title = "Belgedeki yerine git";
+        link.title = t("Belgedeki yerine git");
         link.addEventListener("click", () => onFollow(target));
         link.addEventListener("keydown", event => {
           if (event.key === "Enter") { event.preventDefault(); onFollow(target); }

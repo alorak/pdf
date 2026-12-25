@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { PDFDocument } from "pdf-lib";
 
 /**
@@ -10,19 +11,19 @@ export async function exportLinkedPages({
 }) {
   if (!workspace || workspace.fileName || workspace.mode !== "pages" ||
     !Array.isArray(workspace.linkedPages) || !workspace.linkedPages.length) {
-    throw new Error("Dışa aktarmak için sayfa derlemesi seçmelisin.");
+    throw new Error(t("Dışa aktarmak için sayfa derlemesi seçmelisin."));
   }
   const sourceDocs = new Map();
   const output = await PDFDocument.create();
   const total = workspace.linkedPages.length;
   const ensureCurrent = () => {
-    if (isCancelled()) throw new Error("PDF dışa aktarma iptal edildi.");
+    if (isCancelled()) throw new Error(t("PDF dışa aktarma iptal edildi."));
   };
   for (const [index, ref] of workspace.linkedPages.entries()) {
     ensureCurrent();
     const source = workspaces.find(item => item.id === ref.sourceWorkspaceId);
     if (!source || source.fileName !== ref.sourceFileName) {
-      throw new Error(`W${ref.sourceWorkspaceId} kaynak PDF değişmiş veya silinmiş. Önce kaynağı geri yükle.`);
+      throw new Error(t("W{0} kaynak PDF değişmiş veya silinmiş. Önce kaynağı geri yükle.", ref.sourceWorkspaceId));
     }
     const key = JSON.stringify([
       ref.sourceWorkspaceId, ref.sourceFileName, ref.sourceSize, ref.sourceLastModified,
@@ -33,7 +34,7 @@ export async function exportLinkedPages({
       ensureCurrent();
       if (!file || file.name !== ref.sourceFileName || file.size !== ref.sourceSize ||
         file.lastModified !== ref.sourceLastModified) {
-        throw new Error(`W${ref.sourceWorkspaceId} kaynak dosyası doğrulanamadı. Derleme değiştirilmedi.`);
+        throw new Error(t("W{0} kaynak dosyası doğrulanamadı. Derleme değiştirilmedi.", ref.sourceWorkspaceId));
       }
       try {
         doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), {
@@ -41,15 +42,15 @@ export async function exportLinkedPages({
         });
       } catch (error) {
         if (/encrypted/i.test(error.message)) {
-          throw new Error(`W${ref.sourceWorkspaceId} kaynağı parola korumalı; sayfaları yeni bir PDF'e kopyalanamaz.`);
+          throw new Error(t("W{0} kaynağı parola korumalı; sayfaları yeni bir PDF'e kopyalanamaz.", ref.sourceWorkspaceId));
         }
-        throw new Error(`W${ref.sourceWorkspaceId} kaynağı PDF olarak dışa aktarılamadı: ${error.message}`);
+        throw new Error(t("W{0} kaynağı PDF olarak dışa aktarılamadı: {1}", ref.sourceWorkspaceId, error.message));
       }
       ensureCurrent();
       sourceDocs.set(key, doc);
     }
     if (!Number.isSafeInteger(ref.page) || ref.page < 1 || ref.page > doc.getPageCount()) {
-      throw new Error(`W${ref.sourceWorkspaceId} dosyasında ${ref.page}. sayfa bulunamadı.`);
+      throw new Error(t("W{0} dosyasında {1}. sayfa bulunamadı.", ref.sourceWorkspaceId, ref.page));
     }
     const copied = await output.copyPages(doc, [ref.page - 1]);
     output.addPage(copied[0]);

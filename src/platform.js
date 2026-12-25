@@ -28,5 +28,8 @@ export function connectHost(_actions) {}
 /** Lets a desktop shell match its window frame to "system", "light" or "dark". */
 export function publishTheme(_choice) {}
 
+/** Lets a desktop shell use the page's language ("en", "tr", …) in its menus. */
+export function publishLanguage(_language) {}
+
 /** Latest PDFs and bookmarks, for the menu bar icon of a desktop shell. */
 export function publishRecents(_recents) {}

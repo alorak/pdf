@@ -1,3 +1,4 @@
+import { locale } from "./i18n.js";
 import { MAX_WORKSPACES, workspacesInBag, activeWorkspaceBagId } from "./workspace-store.js";
 import { workspaceDocumentName } from "./linked-document.js";
 
@@ -40,7 +41,7 @@ export function formatBytes(value) {
   let size = value;
   let index = -1;
   do { size /= 1024; index++; } while (size >= 1024 && index < sizes.length - 1);
-  return `${size.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ${sizes[index]}`;
+  return `${size.toLocaleString(locale, { maximumFractionDigits: 2 })} ${sizes[index]}`;
 }
 
 /** Always reserve a fixed number of UI slots without altering workspace storage. */

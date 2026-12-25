@@ -1,10 +1,11 @@
+import { t } from "./i18n.js";
 const DB_NAME = "pdf-viewer-workspace-files-v1";
 const STORE_NAME = "pdfs";
 let databasePromise;
 
 export function openDatabase() {
   if (databasePromise) return databasePromise;
-  if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB kullanılamıyor"));
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error(t("IndexedDB kullanılamıyor")));
   databasePromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
@@ -17,8 +18,8 @@ export function openDatabase() {
       db.onversionchange = () => { db.close(); databasePromise = null; };
       resolve(db);
     };
-    request.onerror = () => reject(request.error || new Error("PDF depolaması açılamadı"));
-    request.onblocked = () => reject(new Error("PDF depolaması başka sekmede kilitlendi"));
+    request.onerror = () => reject(request.error || new Error(t("PDF depolaması açılamadı")));
+    request.onblocked = () => reject(new Error(t("PDF depolaması başka sekmede kilitlendi")));
   }).catch((error) => {
     databasePromise = null;
     throw error;
@@ -41,13 +42,13 @@ async function transaction(mode, requestFactory) {
     }
     request.onsuccess = () => { result = request.result; };
     tx.oncomplete = () => resolve(result);
-    tx.onerror = () => reject(tx.error || new Error("PDF depolaması başarısız"));
-    tx.onabort = () => reject(tx.error || new Error("PDF işlemi iptal edildi"));
+    tx.onerror = () => reject(tx.error || new Error(t("PDF depolaması başarısız")));
+    tx.onabort = () => reject(tx.error || new Error(t("PDF işlemi iptal edildi")));
   });
 }
 
 export async function saveWorkspacePdf(workspaceId, file) {
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file) throw new Error("Geçersiz workspace PDF");
+  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file) throw new Error(t("Geçersiz workspace PDF"));
   await transaction("readwrite", (store) => store.put({
     workspaceId,
     name: file.name,
@@ -68,7 +69,7 @@ export async function saveWorkspacePdf(workspaceId, file) {
 export function replaceWorkspacePdfInDatabase(db, workspaceId, file, metadata) {
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file ||
     typeof metadata?.commit !== "function" || typeof metadata.rollback !== "function") {
-    throw new Error("Geçersiz PDF değiştirme işlemi");
+    throw new Error(t("Geçersiz PDF değiştirme işlemi"));
   }
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
@@ -93,13 +94,13 @@ export function replaceWorkspacePdfInDatabase(db, workspaceId, file, metadata) {
       if (metadataCommitted) {
         try { metadata.rollback(); } catch (rollbackError) {
           reject(new AggregateError(
-            [primaryError || tx.error || new Error("PDF işlemi iptal edildi"), rollbackError],
-            "PDF kaydı geri alındı ancak workspace bilgisi geri alınamadı",
+            [primaryError || tx.error || new Error(t("PDF işlemi iptal edildi")), rollbackError],
+            t("PDF kaydı geri alındı ancak workspace bilgisi geri alınamadı"),
           ));
           return;
         }
       }
-      reject(primaryError || tx.error || new Error("PDF kaydı iptal edildi; önceki PDF korundu"));
+      reject(primaryError || tx.error || new Error(t("PDF kaydı iptal edildi; önceki PDF korundu")));
     };
     tx.onerror = () => { primaryError ||= tx.error; };
   });
@@ -145,8 +146,8 @@ export async function listWorkspacePdfs() {
       cursor.continue();
     };
     tx.oncomplete = () => resolve(records);
-    tx.onerror = () => reject(tx.error || new Error("PDF listesi okunamadı"));
-    tx.onabort = () => reject(tx.error || new Error("PDF listesi iptal edildi"));
+    tx.onerror = () => reject(tx.error || new Error(t("PDF listesi okunamadı")));
+    tx.onabort = () => reject(tx.error || new Error(t("PDF listesi iptal edildi")));
   });
 }
 
@@ -154,7 +155,7 @@ export async function listWorkspacePdfs() {
 export async function deleteWorkspacePdfIfMatches(workspaceId, expected) {
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !expected
     || typeof expected.name !== "string" || !Number.isFinite(expected.size)) {
-    throw new Error("Geçersiz PDF kaydı");
+    throw new Error(t("Geçersiz PDF kaydı"));
   }
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -172,7 +173,7 @@ export async function deleteWorkspacePdfIfMatches(workspaceId, expected) {
       }
     };
     tx.oncomplete = () => resolve(removed);
-    tx.onerror = () => reject(tx.error || new Error("PDF silinemedi"));
-    tx.onabort = () => reject(tx.error || new Error("PDF silme işlemi iptal edildi"));
+    tx.onerror = () => reject(tx.error || new Error(t("PDF silinemedi")));
+    tx.onabort = () => reject(tx.error || new Error(t("PDF silme işlemi iptal edildi")));
   });
 }
