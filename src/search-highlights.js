@@ -1,4 +1,4 @@
-import { findTextMatches, MAX_SEARCH_RESULTS } from "./pdf-navigation.js";
+import { findTextMatches, joinedItems, MAX_SEARCH_RESULTS } from "./pdf-navigation.js";
 
 /**
  * Match text-layer chunks with the same whitespace and Turkish-case rules as
@@ -21,11 +21,12 @@ export function indexTextLayerMatches(chunks, query, limit = MAX_SEARCH_RESULTS)
     positions.push({ node, offset });
   }
 
-  for (const { node, span, value } of chunks) {
+  for (const { node, span, value, joined } of chunks) {
     if (!value || !node) continue;
     // searchableText() inserts a separator between PDF text items. TextLayer
-    // usually renders each item into its own span; preserve that separator.
-    if (previousSpan && previousSpan !== span) append(" ", null, 0);
+    // usually renders each item into its own span; preserve that separator,
+    // except where the item continues the same word in another font.
+    if (previousSpan && previousSpan !== span && !joined) append(" ", null, 0);
     for (let offset = 0; offset < value.length; offset++) {
       const character = value[offset];
       if (/\s/u.test(character)) {
@@ -46,6 +47,14 @@ export function indexTextLayerMatches(chunks, query, limit = MAX_SEARCH_RESULTS)
   });
 }
 
+/** Record on each text-layer span whether it continues the previous one. */
+export function markJoinedSpans(textDivs, content) {
+  const items = (content?.items || []).filter(item => typeof item.str === "string");
+  joinedItems(items).forEach((joined, index) => {
+    if (joined && textDivs[index]) textDivs[index].dataset.joined = "true";
+  });
+}
+
 /** Convert the visible text layer's DOM ranges into page-relative rectangles. */
 export function textLayerSearchRects(layer, surface, query, limit = MAX_SEARCH_RESULTS) {
   if (!layer || !surface || !String(query || "").trim()) return [];
@@ -55,7 +64,7 @@ export function textLayerSearchRects(layer, surface, query, limit = MAX_SEARCH_R
   while ((node = walker.nextNode())) {
     const span = node.parentElement?.closest("span");
     if (!span || !layer.contains(span) || span.classList.contains("markedContent")) continue;
-    chunks.push({ node, span, value: node.textContent || "" });
+    chunks.push({ node, span, value: node.textContent || "", joined: span.dataset.joined === "true" });
   }
   const matches = indexTextLayerMatches(chunks, query, limit);
   const bounds = surface.getBoundingClientRect();

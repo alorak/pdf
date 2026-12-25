@@ -1,5 +1,7 @@
 import { installMapUpsertPolyfills } from "./pdfjs-compat.js";
-import * as pdfjs from "pdfjs-dist";
+// The legacy build polyfills recent JS APIs (Promise.try, Math.sumPrecise, …);
+// the modern one cannot open any PDF in Safari 18.1 or Chrome 127 and older.
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.min.mjs";
 import workerUrl from "./pdf-worker-bootstrap.mjs?worker&url";
 import { clampPage, clampScale, chooseDeviceScale, fitScale, MIN_SCALE, MAX_SCALE } from "./viewer-math.js";
 import {
@@ -26,7 +28,7 @@ import { dependentPageLinks, groupDependentLinks, stalePageLinks } from "./works
 import { evictDistantPages, flattenOutline, MAX_SEARCH_RESULTS } from "./pdf-navigation.js";
 import { VIRTUAL_PAGE_THRESHOLD, pageOffsets, pageWindow, pageSpacerHeights } from "./page-window.js";
 import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
-import { textLayerSearchRects } from "./search-highlights.js";
+import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
 import { saveFile, connectHost, publishRecents } from "./platform.js";
@@ -179,6 +181,7 @@ let libraryBookmarkWorkspaceId = null;
 let libraryBookmarkPageIndex = 0;
 let libraryBookmarkPreviewSession = null;
 let libraryRequestId = 0;
+let libraryReturn = null; // Reader scroll offset while the library covers it.
 let linkedPickerSession = null;
 const LINKED_PICKER_PAGE_SIZE = 12;
 const libraryPreviewTasks = new Set();
@@ -1599,8 +1602,15 @@ function setScale(scale, fit = "custom") {
   updateToolbar();
 }
 
+/** False while the library replaces the reader: a hidden viewer measures 0 × 0. */
+function readerIsLaidOut() {
+  return ui.viewer.clientWidth > 0 && ui.viewer.clientHeight > 0;
+}
+
 function applyFit(mode) {
   if (!state.doc) return;
+  // Fitting to a hidden viewer would zoom out to the minimum and lose the position.
+  if (!readerIsLaidOut()) return;
   const size = getDimensions(state.current - 1);
   const gutters = mode === "height" ? { x: 82, y: 4 } : { x: 82, y: 116 };
   const scale = fitScale(mode, { width: ui.viewer.clientWidth, height: ui.viewer.clientHeight }, size, gutters);
@@ -2316,8 +2326,10 @@ async function renderPage(index, generation, epoch) {
     const overlay = document.createElement("div");
     overlay.className = "textLayer";
     overlay.style.setProperty("--total-scale-factor", String(state.scale * (page.userUnit || 1)));
+    const textContent = await page.getTextContent({ includeMarkedContent: true, disableNormalization: true });
+    if (generation !== state.generation || epoch !== state.renderEpoch || !state.visible.has(index)) return;
     const layer = new pdfjs.TextLayer({
-      textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }),
+      textContentSource: textContent,
       container: overlay,
       viewport,
     });
@@ -2328,6 +2340,7 @@ async function renderPage(index, generation, epoch) {
       if (generation !== state.generation || epoch !== state.renderEpoch || !state.visible.has(index)) {
         overlay.remove();
       } else {
+        markJoinedSpans(layer.textDivs, textContent);
         refreshPageHighlights(index);
         refreshPageSearchHighlights(index);
       }
@@ -2402,6 +2415,7 @@ function scheduleScrollUpdate() {
   state.scrollFrame = requestAnimationFrame(() => {
     state.scrollFrame = 0;
     if (presentation) return;
+    if (!readerIsLaidOut()) return;
     if (state.doc && usingVirtualPages()) mountVirtualPages();
     if (!state.doc || !state.visible.size || performance.now() < state.programmaticScrollUntil) return;
     const area = ui.viewer.getBoundingClientRect();
@@ -2976,6 +2990,21 @@ function closeLibrary() {
   cancelLibraryPreviews();
   ui.libraryPage.hidden = true;
   ui.readerPage.hidden = false;
+  // Browsers may drop the scroll offset of an element that was display: none.
+  const saved = libraryReturn;
+  libraryReturn = null;
+  if (saved?.generation !== state.generation || !state.doc) return finishClosingLibrary();
+  if (saved.page === state.current) {
+    ui.viewer.scrollTop = saved.top;
+    ui.viewer.scrollLeft = saved.left;
+  } else {
+    // The PDF finished loading behind the library; its saved page was never shown.
+    goToPage(state.current, false);
+  }
+  finishClosingLibrary();
+}
+
+function finishClosingLibrary() {
   ui.libraryTitle.hidden = true;
   ui.app.classList.remove("library-open");
   ui.openLibrary.setAttribute("aria-current", "false");
@@ -2985,6 +3014,9 @@ function openLibraryPage() {
   if (presentation) return;
   libraryBagId = activeWorkspaceBagId(workspaces);
   closeSidebar();
+  if (ui.libraryPage.hidden) {
+    libraryReturn = { generation: state.generation, page: state.current, top: ui.viewer.scrollTop, left: ui.viewer.scrollLeft };
+  }
   ui.readerPage.hidden = true;
   ui.libraryPage.hidden = false;
   ui.libraryTitle.hidden = false;
@@ -3838,6 +3870,8 @@ ui.backupFile.addEventListener("change", async () => {
     workspaceRevision = revision;
     workspaceFiles.clear();
     libraryPreviewCache.clear();
+    // Workspace ids now belong to the restored PDFs.
+    try { localStorage.removeItem(RECENT_OPENS_KEY); } catch { /* Storage blocked */ }
     broadcastWorkspaceRevision();
     applyWorkspaceView();
     renderWorkspaceSidebar();
@@ -4744,8 +4778,8 @@ connectHost({
   search: () => {
     if (state.doc && ui.libraryPage.hidden && !presentation && !document.querySelector("dialog[open]")) setSearchVisible(true);
   },
-  zoomIn: () => { if (state.doc && !presentation) stepZoom(1); },
-  zoomOut: () => { if (state.doc && !presentation) stepZoom(-1); },
+  zoomIn: () => { if (state.doc && !presentation && readerIsLaidOut()) stepZoom(1); },
+  zoomOut: () => { if (state.doc && !presentation && readerIsLaidOut()) stepZoom(-1); },
   fitPage: () => { if (state.doc && !presentation) applyFit("page"); },
   fitWidth: () => { if (state.doc && !presentation) applyFit("width"); },
   presentation: () => hostClick(ui.presentationButton),

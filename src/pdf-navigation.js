@@ -22,9 +22,40 @@ export function findTextMatches(text, query, page, limit = MAX_SEARCH_RESULTS) {
   return matches;
 }
 
+/**
+ * PDF.js starts a new text item whenever the font changes, even inside a word:
+ * Word and LaTeX files often draw ğ, ş, ı or İ from a separate font, so "doğru"
+ * arrives as "do" + "ğ" + "ru". Two items belong together when the second one
+ * starts where the first ends on the same line. Real gaps arrive as " " items.
+ */
+export function joinsPreviousItem(previous, item) {
+  if (!previous || previous.hasEOL || !previous.transform || !item?.transform) return false;
+  const [a, b, c, d, x, y] = previous.transform;
+  const scale = Math.hypot(a, b);
+  const height = previous.height || Math.hypot(c, d);
+  if (!scale || !height || !Number.isFinite(previous.width)) return false;
+  const dx = item.transform[4] - x;
+  const dy = item.transform[5] - y;
+  const gap = (dx * a + dy * b) / scale - previous.width;
+  const offLine = Math.abs(dy * a - dx * b) / scale;
+  return offLine < height * 0.5 && gap > -height * 0.3 && gap < height * 0.2;
+}
+
+/** For every text item: whether it continues the item before it. */
+export function joinedItems(items) {
+  let previous = null;
+  return items.map(item => {
+    const joined = joinsPreviousItem(previous, item);
+    // An empty item carries no text or position, only a possible line end.
+    if (item.str || item.hasEOL) previous = item;
+    return joined;
+  });
+}
+
 export function searchableText(content) {
-  return (content?.items || []).filter(item => typeof item.str === "string")
-    .map(item => item.str + (item.hasEOL ? "\n" : " ")).join("");
+  const items = (content?.items || []).filter(item => typeof item.str === "string");
+  const joined = joinedItems(items);
+  return items.map((item, index) => (index === 0 || joined[index] ? "" : items[index - 1].hasEOL ? "\n" : " ") + item.str).join("");
 }
 
 /** Only a bounded number of pages retain heavyweight canvases/text layers. */
