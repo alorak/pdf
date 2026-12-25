@@ -39,7 +39,6 @@ for (const pages of pageCounts) {
     await chooser.setFiles({
       name: `stress-${pages}.pdf`, mimeType: "application/pdf", buffer: fixture,
     });
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText(String(pages), { timeout: 180_000 });
     // Page totals alone can succeed before canvas drawing. A visual baseline
     // must wait for an actual rendered PDF page.
