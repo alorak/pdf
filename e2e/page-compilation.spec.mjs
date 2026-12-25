@@ -72,6 +72,7 @@ test("page-only workspace reorders its source pages and exports original PDF pag
 
   await page.locator("#menuButton").click();
   await page.locator("#openLibrary").click();
+  await page.locator("#libraryMore summary").click();
   await page.locator("#showSourceRelations").click();
   await expect(page.locator("#sourceRelationsDialog")).toBeVisible();
   await expect(page.locator("#sourceRelationsList")).toContainText("W1 → W2");
