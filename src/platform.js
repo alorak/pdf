@@ -16,6 +16,12 @@ export async function saveFile(blob, fileName) {
   return true;
 }
 
+/** Desktop shells open web links in the user's browser; null keeps normal links. */
+export const openExternalUrl = null;
+
+/** Desktop shells print PDF files natively; null uses the browser's print dialog. */
+export const printPdf = null;
+
 /** Gives a desktop shell access to the actions behind its native menu. */
 export function connectHost(_actions) {}
 
