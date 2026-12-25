@@ -73,6 +73,7 @@
             <svg class="view-current-icon" viewBox="0 0 24 24" aria-hidden="true">
               <g class="direction-vertical"><path d="M8 3v18m0 0-4-4m4 4 4-4M16 21V3m0 0-4 4m4-4 4 4"/></g>
               <g class="direction-horizontal"><path d="M3 8h18m0 0-4-4m4 4-4 4M21 16H3m0 0 4-4m-4 4 4 4"/></g>
+              <g class="direction-spread"><rect x="3" y="5" width="8" height="14" rx="1.5"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></g>
             </svg>
             <svg class="view-menu-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </button>
@@ -171,9 +172,14 @@
             <div class="library-backup-actions">
               <button id="backupExport" class="secondary-button" type="button">Tümünü yedekle</button>
               <button id="backupImport" class="secondary-button" type="button">Yedeği geri yükle</button>
-              <button id="integrityRefresh" class="secondary-button" type="button">Kayıtları denetle</button>
               <button id="manageBrokenLinks" class="secondary-button" type="button" hidden>Bozuk bağlantıları yönet</button>
-              <button id="showSourceRelations" class="secondary-button" type="button">Kaynak ilişkileri</button>
+              <details id="libraryMore" class="library-more">
+                <summary class="secondary-button">Diğer</summary>
+                <div>
+                  <button id="integrityRefresh" type="button">Kayıtları denetle</button>
+                  <button id="showSourceRelations" type="button">Kaynak ilişkileri</button>
+                </div>
+              </details>
               <input id="backupFile" type="file" accept=".pdfworkspace,.bin,application/octet-stream" hidden />
             </div>
             <p id="backupStatus" role="status" aria-live="polite">PDF'ler, yer imleri, vurgular ve sayfa bağlantıları tek yedek dosyasına alınır.</p>
@@ -190,10 +196,10 @@
             <h2>Çalışma alanları <span id="libraryWorkspaceCount" class="library-count">0 / 20</span></h2>
           </div>
           <div id="libraryWorkspaceGrid" class="library-workspace-grid" aria-label="Çalışma alanı kartları" aria-busy="false"></div>
-          <div class="library-section-title">
+          <div id="libraryOrphans" class="library-section-title" hidden>
             <h2>Sahipsiz PDF'ler <span id="libraryOrphanCount" class="library-count">0</span></h2>
           </div>
-          <div id="libraryList" class="library-list" aria-live="polite" aria-busy="false"></div>
+          <div id="libraryList" class="library-list" hidden aria-live="polite" aria-busy="false"></div>
         </div>
       </section>
 
@@ -451,6 +457,7 @@
     <div id="directionMenu" class="view-dropdown-panel" role="group" aria-label="Akış yönü" hidden>
       <button type="button" data-orientation="vertical" aria-pressed="true"><span>Dikey akış</span><span class="view-option-check" aria-hidden="true">✓</span></button>
       <button type="button" data-orientation="horizontal" aria-pressed="false"><span>Yatay akış</span><span class="view-option-check" aria-hidden="true">✓</span></button>
+      <button type="button" data-orientation="spread" aria-pressed="false"><span>İki sayfa yan yana</span><span class="view-option-check" aria-hidden="true">✓</span></button>
     </div>
     <div id="thumbsMenu" class="view-dropdown-panel" role="group" aria-label="Küçük resim paneli" hidden>
       <button type="button" data-thumbs="left" aria-pressed="true"><span>Sidebar solda</span><span class="view-option-check" aria-hidden="true">✓</span></button>

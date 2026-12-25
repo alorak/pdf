@@ -83,9 +83,9 @@ test("the workspace list names the PDF, and warns where there is none", async ({
   await page.locator("#createWorkspace").click();
   if (!(await page.locator("#workspaceSidebar").evaluate(el => el.classList.contains("is-open")))) await page.locator("#menuButton").click();
   await expect(rows).toHaveText([
-    "W1 - first.pdf0 yer imi, 0 ek sayfa", "W2 - second.pdf0 yer imi, 0 ek sayfa", "W3 - PDF yok",
+    "W1 - first.pdf", "W2 - second.pdf", "W3 - PDF yok",
   ]);
-  await expect(rows.locator("small")).toHaveCount(2);
+  await expect(rows.locator("small")).toHaveCount(0);
 });
 
 test("a cancelled save is not reported as a finished backup", async ({ page }) => {

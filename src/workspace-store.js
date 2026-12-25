@@ -99,7 +99,7 @@ export const DEFAULT_WORKSPACE_VIEW = Object.freeze({
 function normalizeWorkspaceView(value) {
   return {
     fit: ["width", "height", "page"].includes(value?.fit) ? value.fit : DEFAULT_WORKSPACE_VIEW.fit,
-    orientation: ["vertical", "horizontal"].includes(value?.orientation) ? value.orientation : DEFAULT_WORKSPACE_VIEW.orientation,
+    orientation: ["vertical", "horizontal", "spread"].includes(value?.orientation) ? value.orientation : DEFAULT_WORKSPACE_VIEW.orientation,
     thumbPosition: ["left", "bottom"].includes(value?.thumbPosition) ? value.thumbPosition : DEFAULT_WORKSPACE_VIEW.thumbPosition,
     thumbsVisible: typeof value?.thumbsVisible === "boolean" ? value.thumbsVisible : DEFAULT_WORKSPACE_VIEW.thumbsVisible,
   };
@@ -450,6 +450,18 @@ export function removePageBookmarks(state, fileName, page) {
     notes: item.notes.filter((note) => !(note.fileName === fileName && note.page === page)),
     bookmarkOrder: (item.bookmarkOrder || []).filter((value) => value !== page),
   }));
+}
+
+/** Undo of a removal: `before` is the workspace as it was. Later additions stay. */
+export function restoreRemovedNotes(state, before) {
+  const current = state.items.find((item) => item.id === before.id);
+  if (!current || current.fileName !== before.fileName) return state;
+  const known = new Set(before.notes.map((note) => note.id));
+  const notes = [...before.notes, ...current.notes.filter((note) => !known.has(note.id))];
+  if (notes.length > MAX_SAVED_TEXTS || notes.length === current.notes.length) return state;
+  const order = before.bookmarkOrder || [];
+  const bookmarkOrder = [...order, ...(current.bookmarkOrder || []).filter((page) => !order.includes(page))];
+  return { ...state, items: state.items.map((item) => (item === current ? { ...item, notes, bookmarkOrder } : item)) };
 }
 
 export function removeSelectedText(state, noteId) {

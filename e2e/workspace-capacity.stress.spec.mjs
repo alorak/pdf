@@ -57,6 +57,7 @@ test("P2 baseline — 20 workspaces and a 100-page linked compilation", async ({
   await page.locator("#openLibrary").click();
   await expect(page.locator("#libraryPage")).toBeVisible();
   await expect(page.locator("#libraryWorkspaceCount")).toContainText("20 / 20");
+  await page.locator("#libraryMore summary").click();
   await page.locator("#showSourceRelations").click();
   await expect(page.locator("#sourceRelationsList")).toContainText("W1 → W20");
   await expect(page.locator("#sourceRelationsList")).toContainText("100 sayfa");

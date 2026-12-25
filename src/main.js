@@ -13,7 +13,7 @@ import {
   workspaceBags, activeWorkspaceBagId, workspacesInBag, addWorkspaceBag, renameWorkspaceBag,
   MAIN_BAG_ID, MAX_WORKSPACE_BAGS, workspaceBagId, moveWorkspaceToBag, workspaceBagDeletionPlan,
   setWorkspaceFile, clearActiveWorkspace, removeWorkspace, saveSelectedText, savePageBookmark,
-  removeSelectedText, removePageBookmarks, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
+  removeSelectedText, removePageBookmarks, restoreRemovedNotes, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
   reorderBookmarkedPage, moveBookmarkedPage, MAX_HIGHLIGHT_RECTS,
   DEFAULT_WORKSPACE_VIEW, setWorkspaceView, setWorkspaceLastPage,
   MAX_LINKED_PAGES, addLinkedWorkspacePages, removeLinkedWorkspacePage, removeWorkspaceLinkedPage, reorderLinkedWorkspacePage,
@@ -93,7 +93,7 @@ const ui = {
   linkedPickerPrev: $("linkedPickerPrev"), linkedPickerNext: $("linkedPickerNext"),
   linkedPickerPageLabel: $("linkedPickerPageLabel"), linkedPagesMessage: $("linkedPagesMessage"),
   librarySummary: $("librarySummary"), libraryStorageWarning: $("libraryStorageWarning"),
-  libraryOrphanCount: $("libraryOrphanCount"),
+  libraryOrphans: $("libraryOrphans"), libraryOrphanCount: $("libraryOrphanCount"), libraryMore: $("libraryMore"),
   libraryList: $("libraryList"), libraryWorkspaceGrid: $("libraryWorkspaceGrid"),
   libraryWorkspaceCount: $("libraryWorkspaceCount"),
   libraryPersist: $("libraryPersist"),
@@ -300,6 +300,14 @@ function updateWorkspaces(next) {
   refreshVisibleHighlights();
 }
 
+/** Removed bookmarks and highlights can be brought back while the notice is shown. */
+function removeWithUndo(next, message) {
+  const before = activeWorkspace(workspaces);
+  updateWorkspaces(next);
+  if (workspaces !== next) return; // Saving is locked; updateWorkspaces has said why.
+  showToast(message, () => updateWorkspaces(restoreRemovedNotes(workspaces, before)));
+}
+
 function workspaceDisplayName(item) {
   return `W${item.id}`;
 }
@@ -384,11 +392,14 @@ function renderWorkspaceSidebar() {
     title.textContent = `${workspaceDisplayName(item)} - ${content || t("PDF yok")}`;
     button.title = title.textContent; // The row cuts long file names.
     metadata.append(title);
-    if (content) {
+    const extraPages = item.linkedPages?.length || 0;
+    const details = [item.notes.length && t("{0} yer imi", item.notes.length), extraPages && t("{0} ek sayfa", extraPages)].filter(Boolean);
+    if (content && details.length) {
       const caption = document.createElement("small");
-      caption.textContent = t("{0} yer imi, {1} ek sayfa", item.notes.length, item.linkedPages?.length || 0);
+      caption.textContent = details.join(", ");
       metadata.append(caption);
-    } else {
+    }
+    if (!content) {
       button.classList.add("is-empty");
       title.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2h.01"/></svg>');
     }
@@ -546,7 +557,7 @@ async function openLinkedWorkspaceReader(baseFile = null) {
     ui.status.textContent = missingCount
       ? t("{0} sayfa · {1} kaynak sayfa eksik; Kitaplıktan bağlantıları denetle", linkedDoc.numPages, missingCount)
       : t("{0} sayfa · PDF'ler kaynak çalışma alanlarında", linkedDoc.numPages);
-    if (missingCount) showToast(t("{0} kaynak sayfa bulunamadı. Eksik sayfalar işaretlendi; Kitaplık > Kayıtları denetle ile yönetebilirsin.", missingCount));
+    if (missingCount) showToast(t("{0} kaynak sayfa bulunamadı. Eksik sayfalar işaretlendi; Kitaplık > Diğer > Kayıtları denetle ile yönetebilirsin.", missingCount));
     createPageElements();
     updateSettingsView();
     updateToolbar();
@@ -572,7 +583,7 @@ function dependencyWarning(workspaceId) {
   if (!links.length) return "";
   const groups = groupDependentLinks(links);
   const detail = groups.map(group => t("W{0} ({1} sayfa)", group.workspaceId, group.pages.length)).join(", ");
-  return t("DİKKAT: Bu PDF {0} çalışma alanında {1} sayfaya kaynaklık ediyor: {2}. Değiştirme/silme sonrasında kaynak bağlantıları geçersiz kalabilir. Bağlantılar ve yer imleri otomatik silinmez; Kitaplık > Kayıtları denetle üzerinden yönetebilirsin.", groups.length, links.length, detail);
+  return t("DİKKAT: Bu PDF {0} çalışma alanında {1} sayfaya kaynaklık ediyor: {2}. Değiştirme/silme sonrasında kaynak bağlantıları geçersiz kalabilir. Bağlantılar ve yer imleri otomatik silinmez; Kitaplık > Diğer > Kayıtları denetle üzerinden yönetebilirsin.", groups.length, links.length, detail);
 }
 
 function askDeleteWorkspace(id) {
@@ -1022,8 +1033,7 @@ function togglePageBookmark() {
   if (!state.doc || !Number.isSafeInteger(page) || page < 1 || page > state.pageCount) return;
   const existing = findPageBookmark(page);
   if (existing) {
-    updateWorkspaces(removeSelectedText(workspaces, existing.id));
-    showToast(t("Sayfa {0} yer imi kaldırıldı.", page));
+    removeWithUndo(removeSelectedText(workspaces, existing.id), t("Sayfa {0} yer imi kaldırıldı.", page));
     return;
   }
   const current = workspaces;
@@ -1044,9 +1054,7 @@ function removeBookmarkedPageFromWorkspace(page) {
   const next = removePageBookmarks(workspaces, workspaceDocumentName(workspace), page);
   hideSelectionMenu();
   if (next === workspaces) return;
-  updateWorkspaces(next);
-  hideHighlightRemove();
-  showToast(t("Sayfa {0} ve üzerindeki metin yer imleri kaldırıldı.", page));
+  removeWithUndo(next, t("Sayfa {0} ve üzerindeki metin yer imleri kaldırıldı.", page));
 }
 
 function moveContextBookmark(direction) {
@@ -1119,11 +1127,18 @@ function persistWorkspaceView(fit = null) {
   persistWorkspaces();
 }
 
-function showToast(message) {
+function showToast(message, undo = null) {
   clearTimeout(state.toastTimer);
   ui.toast.textContent = message;
+  if (undo) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = t("Geri al");
+    button.addEventListener("click", () => { ui.toast.hidden = true; undo(); });
+    ui.toast.append(button);
+  }
   ui.toast.hidden = false;
-  state.toastTimer = setTimeout(() => { ui.toast.hidden = true; }, 4500);
+  state.toastTimer = setTimeout(() => { ui.toast.hidden = true; }, undo ? 9000 : 4500);
 }
 
 function formatPdfFileSize(bytes) {
@@ -1227,13 +1242,35 @@ function usingVirtualPages() {
     && state.virtualPageOrder.length >= VIRTUAL_PAGE_THRESHOLD;
 }
 
+/** Two pages side by side: page 1 and 2 share a row, 3 and 4 the next one. */
+function pagesPerRow() {
+  return state.orientation === "spread" ? 2 : 1;
+}
+
+function rowOf(page) {
+  return Math.floor(state.virtualPageOrder.indexOf(page) / pagesPerRow());
+}
+
+function rowGap() {
+  return state.orientation !== "horizontal" && state.fit === "height" ? 0 : 40;
+}
+
 function updateVirtualOffsets() {
   if (!usingVirtualPages()) { state.virtualOffsets = null; return; }
-  const axis = state.orientation === "vertical" ? "height" : "width";
+  const axis = state.orientation === "horizontal" ? "width" : "height";
   const fallback = getDimensions(0)[axis];
-  state.virtualOffsets = pageOffsets(
-    state.virtualPageOrder.map(page => state.dimensions[page - 1]?.[axis] || fallback),
-    state.scale, state.orientation === "vertical" && state.fit === "height" ? 0 : 40);
+  const sizes = state.virtualPageOrder.map(page => state.dimensions[page - 1]?.[axis] || fallback);
+  const step = pagesPerRow();
+  const rows = step === 1 ? sizes : Array.from({ length: Math.ceil(sizes.length / step) },
+    (_, row) => Math.max(...sizes.slice(row * step, (row + 1) * step)));
+  state.virtualOffsets = pageOffsets(rows, state.scale, rowGap());
+}
+
+function scrollToVirtualPage(ordinal) {
+  const horizontal = state.orientation === "horizontal";
+  const padding = parseFloat(getComputedStyle(ui.pages)[horizontal ? "paddingLeft" : "paddingTop"]) || 0;
+  ui.viewer[horizontal ? "scrollLeft" : "scrollTop"] = padding + state.virtualOffsets[Math.floor(ordinal / pagesPerRow())];
+  mountVirtualPages(ordinal);
 }
 
 function unmountVirtualPage(index) {
@@ -1259,8 +1296,10 @@ function mountVirtualPages(focusIndex = null) {
   const padding = parseFloat(getComputedStyle(ui.pages)[horizontal ? "paddingLeft" : "paddingTop"]) || 0;
   const scroll = horizontal ? ui.viewer.scrollLeft : ui.viewer.scrollTop;
   const viewport = horizontal ? ui.viewer.clientWidth : ui.viewer.clientHeight;
-  const viewStart = Math.max(0, focusIndex === null ? scroll - padding : offsets[focusIndex]);
-  const range = pageWindow(offsets, viewStart, viewport, 1300);
+  const viewStart = Math.max(0, focusIndex === null ? scroll - padding : offsets[Math.floor(focusIndex / pagesPerRow())]);
+  const rows = pageWindow(offsets, viewStart, viewport, 1300);
+  const total = state.virtualPageOrder.length;
+  const range = { start: rows.start * pagesPerRow(), end: Math.min(total, rows.end * pagesPerRow()) };
   const old = state.virtualRange;
   if (old?.start === range.start && old?.end === range.end) return;
   // When switching from an unwindowed layout, also release all former shells.
@@ -1275,8 +1314,7 @@ function mountVirtualPages(focusIndex = null) {
       }
     }
   }
-  const spacers = pageSpacerHeights(offsets, range.start, range.end,
-    state.orientation === "vertical" && state.fit === "height" ? 0 : 40);
+  const spacers = pageSpacerHeights(offsets, rows.start, rows.end, rowGap());
   const elements = [];
   if (range.start) {
     const top = document.createElement("div");
@@ -1290,7 +1328,7 @@ function mountVirtualPages(focusIndex = null) {
     if (!state.shells[physicalIndex]) state.shells[physicalIndex] = makePageShell(physicalIndex);
     elements.push(state.shells[physicalIndex]);
   }
-  if (range.end < state.pageCount) {
+  if (range.end < total) {
     const bottom = document.createElement("div");
     bottom.className = "virtual-page-spacer";
     bottom.style[horizontal ? "width" : "height"] = spacers.after + "px";
@@ -1326,7 +1364,9 @@ function stepVisiblePage(direction) {
   const pages = visiblePageNumbers();
   const index = pages.indexOf(state.current);
   if (index < 0) return pages[0] ?? null;
-  return pages[Math.max(0, Math.min(pages.length - 1, index + direction))] ?? null;
+  const step = pagesPerRow();
+  const next = (Math.floor(index / step) + direction) * step;
+  return pages[next >= 0 && next < pages.length ? next : index] ?? null;
 }
 
 function updateThumbnailFilter(resetScroll = false) {
@@ -1453,8 +1493,9 @@ function updateSettingsView() {
   ui.pages.classList.toggle("vertical", state.orientation === "vertical");
   ui.pages.classList.toggle("horizontal", state.orientation === "horizontal");
   ui.app.classList.toggle("flow-horizontal", state.orientation === "horizontal");
-  ui.app.classList.toggle("flow-vertical", state.orientation === "vertical");
-  const directionLabel = state.orientation === "vertical" ? t("Dikey akış") : t("Yatay akış");
+  ui.pages.classList.toggle("spread", state.orientation === "spread");
+  ui.app.classList.toggle("flow-spread", state.orientation === "spread");
+  const directionLabel = { vertical: t("Dikey akış"), horizontal: t("Yatay akış"), spread: t("İki sayfa yan yana") }[state.orientation];
   ui.direction.title = t("Akış yönü: {0}", directionLabel);
   ui.direction.setAttribute("aria-label", ui.direction.title);
   for (const option of ui.directionOptions) {
@@ -1481,8 +1522,9 @@ function updateToolbar() {
   [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
-  ui.prev.disabled = !hasDoc || shownIndex <= 0;
-  ui.next.disabled = !hasDoc || shownIndex < 0 || shownIndex === shownPages.length - 1;
+  ui.prev.disabled = !hasDoc || shownIndex < pagesPerRow();
+  ui.next.disabled = !hasDoc || shownIndex < 0
+    || Math.floor(shownIndex / pagesPerRow()) === Math.floor((shownPages.length - 1) / pagesPerRow());
   ui.pageInput.disabled = !hasDoc || shownIndex < 0;
   ui.zoomIn.disabled = !hasDoc || state.scale >= MAX_SCALE;
   ui.zoomOut.disabled = !hasDoc || state.scale <= MIN_SCALE;
@@ -1567,16 +1609,12 @@ function goToPage(page, smooth = true) {
     if (!state.virtualOffsets) updateVirtualOffsets();
     const ordinal = state.virtualPageOrder.indexOf(index + 1);
     if (ordinal < 0) return;
-    const horizontal = state.orientation === "horizontal";
-    const padding = parseFloat(getComputedStyle(ui.pages)[horizontal ? "paddingLeft" : "paddingTop"]) || 0;
-    if (horizontal) ui.viewer.scrollLeft = padding + state.virtualOffsets[ordinal];
-    else ui.viewer.scrollTop = padding + state.virtualOffsets[ordinal];
-    mountVirtualPages(ordinal);
+    scrollToVirtualPage(ordinal);
     smooth = false; // Long virtual jumps cannot animate through unmounted pages.
   }
   state.shells[index]?.scrollIntoView({
     behavior: smooth ? "smooth" : "auto",
-    block: state.orientation === "vertical" ? "start" : "nearest",
+    block: state.orientation === "horizontal" ? "nearest" : "start",
     inline: state.orientation === "horizontal" ? "start" : "nearest",
   });
   ui.viewer.focus({ preventScroll: true });
@@ -1633,13 +1671,7 @@ function setScale(scale, fit = "custom") {
     updateVirtualOffsets();
     if (usingVirtualPages() && anchor && state.virtualOffsets) {
       const ordinal = state.virtualPageOrder.indexOf(anchor.index + 1);
-      const horizontal = state.orientation === "horizontal";
-      const padding = parseFloat(getComputedStyle(ui.pages)[horizontal ? "paddingLeft" : "paddingTop"]) || 0;
-      if (ordinal >= 0) {
-        if (horizontal) ui.viewer.scrollLeft = padding + state.virtualOffsets[ordinal];
-        else ui.viewer.scrollTop = padding + state.virtualOffsets[ordinal];
-        mountVirtualPages(ordinal);
-      }
+      if (ordinal >= 0) scrollToVirtualPage(ordinal);
     } else if (usingVirtualPages()) {
       mountVirtualPages();
     }
@@ -1650,6 +1682,8 @@ function setScale(scale, fit = "custom") {
   updateToolbar();
 }
 
+const SPREAD_GAP = 14; // As in style.css.
+
 /** False while the library replaces the reader: a hidden viewer measures 0 × 0. */
 function readerIsLaidOut() {
   return ui.viewer.clientWidth > 0 && ui.viewer.clientHeight > 0;
@@ -1659,14 +1693,21 @@ function applyFit(mode) {
   if (!state.doc) return;
   // Fitting to a hidden viewer would zoom out to the minimum and lose the position.
   if (!readerIsLaidOut()) return;
-  const size = getDimensions(state.current - 1);
+  let size = getDimensions(state.current - 1);
   const gutters = mode === "height" ? { x: 82, y: 4 } : { x: 82, y: 116 };
+  if (state.orientation === "spread") {
+    const row = rowOf(state.current);
+    // A last page without a neighbour keeps the size of a page in a pair.
+    const [left, right = left] = state.virtualPageOrder.slice(row * 2, row * 2 + 2).map(page => getDimensions(page - 1));
+    size = { width: left.width + right.width, height: Math.max(left.height, right.height) };
+    gutters.x += SPREAD_GAP + 2;
+  }
   const scale = fitScale(mode, { width: ui.viewer.clientWidth, height: ui.viewer.clientHeight }, size, gutters);
   setScale(scale, mode);
 }
 
 function updateOrientation(direction) {
-  if (!["vertical", "horizontal"].includes(direction) || direction === state.orientation) return;
+  if (!["vertical", "horizontal", "spread"].includes(direction) || direction === state.orientation) return;
   state.orientation = direction;
   state.virtualOffsets = null;
   state.virtualRange = null;
@@ -1750,7 +1791,7 @@ async function openDestination(dest, documentPdf = state.doc) {
   if (!page || page > state.pageCount) return false;
   if (state.thumbnailMode === "bookmarks") setThumbnailMode("pages");
   goToPage(page, false);
-  if (target.top === null || state.orientation !== "vertical") return true;
+  if (target.top === null || state.orientation === "horizontal") return true;
   const viewport = (await doc.getPage(page)).getViewport({ scale: state.scale });
   if (generation !== state.generation || state.current !== page) return true;
   // Pages that fit on the screen are shown whole; taller ones start at the target.
@@ -2524,17 +2565,23 @@ function scheduleScrollUpdate() {
     if (state.doc && usingVirtualPages()) mountVirtualPages();
     if (!state.doc || !state.visible.size || performance.now() < state.programmaticScrollUntil) return;
     const area = ui.viewer.getBoundingClientRect();
-    const center = state.orientation === "vertical" ? area.top + area.height / 2 : area.left + area.width / 2;
+    const horizontal = state.orientation === "horizontal";
+    const center = horizontal ? area.left + area.width / 2 : area.top + area.height / 2;
     let bestIndex = state.current - 1;
     let bestDistance = Infinity;
     for (const index of state.visible) {
       const rect = state.shells[index].getBoundingClientRect();
-      const position = state.orientation === "vertical" ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
+      const position = horizontal ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
       const distance = Math.abs(center - position);
       if (distance < bestDistance) {
         bestDistance = distance;
         bestIndex = index;
       }
+    }
+    if (state.orientation === "spread") {
+      // Both pages of a row are equally near: keep the chosen one, else take the left one.
+      const row = rowOf(bestIndex + 1);
+      bestIndex = (row === rowOf(state.current) ? state.current : state.virtualPageOrder[row * 2]) - 1;
     }
     setCurrentPage(bestIndex);
   });
@@ -3425,7 +3472,7 @@ function buildLibraryWorkspaceCards(records) {
     workspaceName.textContent = `W${slot.id}`;
     const size = document.createElement("small");
     size.textContent = record ? formatBytes(record.size) :
-      workspace ? (linkedCount ? t("{0} ek sayfa", linkedCount) : t("{0} kayıt", workspace.notes.length)) : "";
+      workspace ? (linkedCount ? t("{0} ek sayfa", linkedCount) : "") : "";
     title.append(workspaceName, size);
     const filename = document.createElement("span");
     filename.className = "library-workspace-file";
@@ -3446,7 +3493,8 @@ function buildLibraryWorkspaceCards(records) {
       const { count } = libraryBookmarkSummary(workspace);
       const badge = document.createElement("button");
       badge.type = "button";
-      badge.className = "library-bookmark-badge" + (count === 0 ? " is-empty" : "");
+      badge.className = "library-bookmark-badge";
+      badge.hidden = count === 0;
       badge.textContent = String(count);
       badge.setAttribute("aria-label", t("W{0}: {1} yer imi, listeyi aç", workspace.id, count));
       badge.title = t("{0} yer imi · Sayfalara git", count);
@@ -3569,12 +3617,16 @@ function makeLibraryPdfRow(record) {
   return row;
 }
 
+function showLibraryOrphans(shown) {
+  ui.libraryOrphans.hidden = !shown;
+  ui.libraryList.hidden = !shown;
+}
+
 async function refreshLibrary() {
   const requestId = ++libraryRequestId;
   cancelLibraryPreviews();
   ui.libraryList.setAttribute("aria-busy", "true");
   ui.libraryWorkspaceGrid.setAttribute("aria-busy", "true");
-  ui.libraryList.textContent = t("PDF kayıtları okunuyor…");
   void updateLibraryStorage(requestId);
   try {
     const records = await listWorkspacePdfs();
@@ -3588,15 +3640,8 @@ async function refreshLibrary() {
     ui.libraryOrphanCount.textContent = `${orphans.length} · ${formatBytes(orphanBytes)}`;
 
     const previews = buildLibraryWorkspaceCards(classified);
-    ui.libraryList.replaceChildren();
-    if (!orphans.length) {
-      const empty = document.createElement("p");
-      empty.className = "library-empty";
-      empty.textContent = t("Çalışma alanına bağlı olmayan PDF bulunmuyor.");
-      ui.libraryList.append(empty);
-    } else {
-      orphans.forEach((record) => ui.libraryList.append(makeLibraryPdfRow(record)));
-    }
+    showLibraryOrphans(orphans.length > 0);
+    ui.libraryList.replaceChildren(...orphans.map(makeLibraryPdfRow));
     startLibraryPreviews(previews, requestId);
   } catch (error) {
     if (requestId !== libraryRequestId) return;
@@ -3604,6 +3649,7 @@ async function refreshLibrary() {
     buildLibraryWorkspaceCards([]);
     ui.librarySummary.textContent = t("PDF kayıtları okunamadı");
     ui.libraryOrphanCount.textContent = "—";
+    showLibraryOrphans(true);
     ui.libraryList.textContent = t("Sahipsiz PDF'ler okunamadı. Tarayıcı depolama izinlerini kontrol edip yeniden dene.");
   } finally {
     if (requestId === libraryRequestId) {
@@ -3947,6 +3993,16 @@ ui.backupFile.addEventListener("change", async () => {
   } finally { setBackupBusy(false); }
 });
 
+document.addEventListener("click", (event) => {
+  // A choice in the menu closes it, like a click anywhere else.
+  if (!event.target.closest?.("#libraryMore summary")) ui.libraryMore.open = false;
+});
+ui.libraryMore.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !ui.libraryMore.open) return;
+  event.stopPropagation();
+  ui.libraryMore.open = false;
+  ui.libraryMore.querySelector("summary").focus();
+});
 ui.libraryPersist.addEventListener("click", async () => {
   ui.libraryPersist.disabled = true;
   try {
@@ -4232,8 +4288,7 @@ ui.removeHighlight.addEventListener("click", () => {
   const noteId = hoveredHighlightNoteId;
   hideHighlightRemove();
   if (noteId) {
-    updateWorkspaces(removeSelectedText(workspaces, noteId));
-    showToast(t("Metin vurgusu yer imlerinden kaldırıldı."));
+    removeWithUndo(removeSelectedText(workspaces, noteId), t("Metin vurgusu yer imlerinden kaldırıldı."));
   }
 });
 document.addEventListener("pointerdown", (event) => {

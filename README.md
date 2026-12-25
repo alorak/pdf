@@ -9,7 +9,7 @@ Masaüstünde kullanmak istersen macOS, Linux ve Windows uygulaması: [alorak/al
 ## Özellikler
 
 **Okuma**
-- Dikey veya yatay sayfa akışı, %20–%600 yakınlaştırma, sayfaya, genişliğe ya da yüksekliğe sığdırma
+- Dikey, yatay veya iki sayfa yan yana akış, %20–%600 yakınlaştırma, sayfaya, genişliğe ya da yüksekliğe sığdırma
 - Belge içinde arama, içindekiler ve solda ya da altta küçük resimler
 - Sunum modu, yazdırma ve tıklanabilir PDF bağlantıları
 - Parola korumalı PDF'ler; parola kaydedilmez
