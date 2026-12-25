@@ -386,7 +386,6 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .outline-link:hover { background: var(--accent-soft, #edf3ff); }
 .outline-link:disabled { color: var(--faint, #5f6d84); cursor: default; }
 .outline-empty { padding: 14px 9px; color: var(--faint, #5f6d84); line-height: 1.6; }
-.page-shell { content-visibility: auto; }
 @media (max-width: 700px) {
   .search-panel { top: 8px; right: 8px; }
   .thumb-filter-button { font-size: 11px; }
