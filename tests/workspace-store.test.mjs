@@ -4,7 +4,7 @@ import {
   initialWorkspaces, readWorkspaces, activeWorkspace, addWorkspace,
   switchWorkspace, setWorkspaceFile, saveSelectedText, savePageBookmark,
   bookmarkedPageNumbers, orderedBookmarkedPageNumbers, reorderBookmarkedPage, moveBookmarkedPage,
-  removePageBookmarks, clearActiveWorkspace, removeSelectedText,
+  removePageBookmarks, clearActiveWorkspace, removeSelectedText, restoreRemovedNotes, setWorkspaceView,
   MAX_WORKSPACES, MAX_TEXT_LENGTH, MAX_HIGHLIGHT_RECTS,
 } from "../src/workspace-store.js";
 
@@ -173,4 +173,38 @@ test("workspace restore preserves at most twenty entries", () => {
   assert.equal(restored.items.length, MAX_WORKSPACES);
   assert.equal(restored.activeId, 20);
   assert.equal(restored.items.at(-1).fileName, "pdf-20.pdf");
+});
+
+test("undo brings back a removed bookmark in its old place and keeps newer ones", () => {
+  let state = setWorkspaceFile(initialWorkspaces(), "book.pdf");
+  for (const page of [5, 2, 9]) state = savePageBookmark(state, { id: `page-${page}`, page, fileName: "book.pdf", savedAt: page });
+  state = reorderBookmarkedPage(state, "book.pdf", 10, 9, 2);
+  const order = orderedBookmarkedPageNumbers(activeWorkspace(state), "book.pdf", 10);
+  assert.deepEqual(order, [9, 2, 5]);
+  const before = activeWorkspace(state);
+  const removed = removePageBookmarks(state, "book.pdf", 2);
+  assert.equal(orderedBookmarkedPageNumbers(activeWorkspace(removed), "book.pdf", 10).includes(2), false);
+  assert.deepEqual(orderedBookmarkedPageNumbers(activeWorkspace(restoreRemovedNotes(removed, before)), "book.pdf", 10), order);
+
+  const later = savePageBookmark(removed, { id: "page-7", page: 7, fileName: "book.pdf", savedAt: 20 });
+  const restored = activeWorkspace(restoreRemovedNotes(later, before));
+  assert.deepEqual([...orderedBookmarkedPageNumbers(restored, "book.pdf", 10)].sort((a, b) => a - b), [2, 5, 7, 9]);
+  assert.deepEqual(readWorkspaces(JSON.stringify(restoreRemovedNotes(later, before))).items[0].notes, restored.notes);
+});
+
+test("undo does nothing when the workspace shows another PDF or lost nothing", () => {
+  let state = setWorkspaceFile(initialWorkspaces(), "book.pdf");
+  state = savePageBookmark(state, { id: "page-2", page: 2, fileName: "book.pdf", savedAt: 1 });
+  const before = activeWorkspace(state);
+  assert.equal(restoreRemovedNotes(state, before), state);
+  const other = setWorkspaceFile(clearActiveWorkspace(state), "other.pdf");
+  assert.equal(restoreRemovedNotes(other, before), other);
+});
+
+test("the two-page view is remembered and unknown views fall back to vertical", () => {
+  const state = setWorkspaceView(setWorkspaceFile(initialWorkspaces(), "book.pdf"), { orientation: "spread" });
+  assert.equal(readWorkspaces(JSON.stringify(state)).items[0].view.orientation, "spread");
+  const broken = JSON.parse(JSON.stringify(state));
+  broken.items[0].view.orientation = "diagonal";
+  assert.equal(readWorkspaces(JSON.stringify(broken)).items[0].view.orientation, "vertical");
 });
