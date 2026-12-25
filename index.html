@@ -56,25 +56,9 @@
 
         <div class="toolbar-divider"></div>
 
-        <div class="toolbar-group zoom-controls" aria-label="Yakınlaştırma">
-          <button id="zoomOut" class="icon-button" type="button" title="Uzaklaştır" aria-label="Uzaklaştır" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
-          </button>
-          <input id="zoomRange" type="range" min="20" max="600" step="5" value="100" aria-label="Yakınlaştırma kaydırıcısı" disabled />
-          <label class="zoom-field" title="Yakınlaştırma yüzdesi">
-            <input id="zoomInput" type="number" min="20" max="600" step="1" value="100" aria-label="Yakınlaştırma yüzdesi" disabled />
-            <span>%</span>
-          </label>
-          <button id="zoomIn" class="icon-button" type="button" title="Yakınlaştır" aria-label="Yakınlaştır" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
-          </button>
-        </div>
-
         <button id="presentationButton" class="presentation-button" type="button" title="Sunum modu" aria-label="Sunum modu" aria-haspopup="dialog" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="m10 7 5 3-5 3zM12 16v5m-4 0h8"/></svg>
         </button>
-
-        <div class="toolbar-divider"></div>
 
         <div class="toolbar-group view-controls last-controls" aria-label="Görünüm seçenekleri">
           <button id="fitMenuButton" class="view-menu-button fit-menu-button" type="button" aria-label="Sığdırma seçenekleri" aria-haspopup="true" aria-expanded="false" aria-controls="fitMenu" title="Sığdırma seçenekleri">
@@ -467,11 +451,22 @@
       <button type="button" data-fit="width" aria-pressed="true"><span>Genişliğe sığdır</span><span class="view-option-check" aria-hidden="true">✓</span></button>
       <button type="button" data-fit="height" aria-pressed="false"><span>Yüksekliğe sığdır</span><span class="view-option-check" aria-hidden="true">✓</span></button>
       <button type="button" data-fit="page" aria-pressed="false"><span>Tamamını sığdır</span><span class="view-option-check" aria-hidden="true">✓</span></button>
-      <label id="customZoom" class="custom-zoom">
-        <span class="custom-zoom-name">Özel yakınlaştırma</span>
-        <span class="zoom-field"><input id="customZoomInput" type="number" min="20" max="600" step="1" value="100" disabled /><span aria-hidden="true">%</span></span>
-        <span class="view-option-check" aria-hidden="true">✓</span>
-      </label>
+      <div id="customZoom" class="custom-zoom" role="group" aria-labelledby="customZoomName">
+        <div class="custom-zoom-heading"><span id="customZoomName">Özel yakınlaştırma</span><span class="view-option-check" aria-hidden="true">✓</span></div>
+        <div class="zoom-controls">
+          <button id="zoomOut" class="icon-button" type="button" title="Uzaklaştır" aria-label="Uzaklaştır" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <input id="zoomRange" type="range" min="20" max="600" step="5" value="100" aria-label="Yakınlaştırma kaydırıcısı" disabled />
+          <label class="zoom-field" title="Yakınlaştırma yüzdesi">
+            <input id="zoomInput" type="number" min="20" max="600" step="1" value="100" aria-label="Yakınlaştırma yüzdesi" disabled />
+            <span>%</span>
+          </label>
+          <button id="zoomIn" class="icon-button" type="button" title="Yakınlaştır" aria-label="Yakınlaştır" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
     <div id="directionMenu" class="view-dropdown-panel" role="group" aria-label="Akış yönü" hidden>
       <button type="button" data-orientation="vertical" aria-pressed="true"><span>Dikey akış</span><span class="view-option-check" aria-hidden="true">✓</span></button>

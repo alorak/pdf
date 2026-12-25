@@ -44,6 +44,7 @@ for(const kind of ["jpx-rgb16","icc-v4-rgb"]) {
     await expect.poll(async()=>page.evaluate(()=>
       Boolean(document.querySelector('.page-shell[data-index="0"] .page-surface canvas'))
     ),{timeout:60_000}).toBe(true);
+    await page.locator("#fitMenuButton").click();
     await page.locator("#zoomInput").fill("100");
     await page.locator("#zoomInput").press("Enter");
     await expect(page.locator("#zoomInput")).toHaveValue("100");

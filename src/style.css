@@ -135,7 +135,7 @@ button, input, dialog { color: inherit; }
 .zoom-field input { width: 33px; border: 0; padding: 0; outline: 0; background: transparent; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; appearance: textfield; }
 .zoom-field span { color: var(--muted, #66748b); }
 input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-#zoomRange { width: clamp(60px, 7vw, 104px); height: 4px; margin: 0 4px; accent-color: #4267e7; cursor: pointer; }
+#zoomRange { flex: 1; width: 104px; min-width: 60px; height: 4px; margin: 0 4px; accent-color: #4267e7; cursor: pointer; }
 .view-controls { gap: 4px; }
 .view-menu-button {
   width: 43px; height: 34px; padding: 5px 4px 5px 6px;
@@ -185,12 +185,12 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .view-dropdown-panel > button:focus-visible { background: var(--accent-soft, #f1f5fe); color: var(--accent-text, #345ddd); }
 .view-dropdown-panel > button[aria-pressed="true"] { background: var(--accent-soft, #edf2ff); color: var(--accent-text, #2d56d4); }
 .custom-zoom {
-  display: flex; align-items: center; gap: 10px; min-height: 42px; margin-top: 5px; padding: 5px 10px 0;
-  border-top: 1px solid var(--border, #e6ebf4); color: var(--text-2, #485b76);
-  white-space: nowrap; font-size: 12px; font-weight: 650; cursor: pointer;
+  margin-top: 5px; padding: 11px 5px 4px 10px; border-top: 1px solid var(--border, #e6ebf4);
+  color: var(--text-2, #485b76); white-space: nowrap; font-size: 12px; font-weight: 650;
 }
-.custom-zoom-name { flex: 1; }
-.custom-zoom .zoom-field { height: 30px; }
+.custom-zoom-heading { display: flex; align-items: center; justify-content: space-between; padding-right: 5px; }
+.zoom-controls { display: flex; align-items: center; gap: 4px; margin: 6px 0 0 -7px; }
+.zoom-controls .zoom-field { margin-left: 4px; }
 .custom-zoom.is-selected { color: var(--accent-text, #2d56d4); }
 .custom-zoom.is-selected .view-option-check { visibility: visible; }
 .view-option-check { visibility: hidden; color: var(--accent-text, #3766e4); font-size: 15px; font-weight: 800; }
@@ -669,7 +669,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .linked-pages-toggle { flex: 0 0 auto; border: 1px solid var(--accent-border, #d7e2f5); border-radius: 8px; background: var(--accent-soft, #f2f6ff); color: var(--accent-text, #3755a3); font-size: 11px; font-weight: 750; padding: 7px 9px; white-space: nowrap; }
 .linked-pages-toggle:hover, .linked-pages-toggle[aria-expanded="true"] { background: var(--accent-hover, #e2ebff); border-color: var(--accent-border, #b8cdf5); }
 .linked-pages-toggle span { display: inline-grid; place-items: center; margin-left: 4px; padding: 1px 5px; background: var(--surface, #fff); border-radius: 5px; font-size: 10px; }
-.app-shell.linked-pages-open .page-controls, .app-shell.linked-pages-open .zoom-controls,
+.app-shell.linked-pages-open .page-controls,
 .app-shell.linked-pages-open .view-controls, .app-shell.linked-pages-open .toolbar-divider { display: none; }
 .linked-pages-page { flex: 1; min-height: 0; overflow: auto; background: var(--bg, #f5f7fb); }
 .linked-pages-content { width: 100%; padding: 16px clamp(12px, 2vw, 32px) 50px; }
@@ -1034,7 +1034,6 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .library-empty { margin: 0; padding: 18px 14px; text-align: center; color: var(--faint, #8c98ad); }
 .app-shell.library-open .page-controls,
 .app-shell.library-open .search-toggle,
-.app-shell.library-open .zoom-controls,
 .app-shell.library-open .view-controls,
 .app-shell.library-open .toolbar-divider { display: none; }
 
@@ -1076,11 +1075,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .toolbar-spacer { flex-basis: 5px; }
   .page-controls, .last-controls { margin-left: 0; }
 }
-/* Narrow windows: zoom also works from the keyboard and the fit menu, so it makes
-   room for paging, search and the view menus. Phones scroll the toolbar instead. */
-@media (min-width: 640px) and (max-width: 1040px) {
-  .zoom-controls, .zoom-controls + .presentation-button + .toolbar-divider { display: none; }
-}
+/* Narrow windows make room for paging, search and the view menus. Phones scroll the toolbar instead. */
 @media (min-width: 640px) and (max-width: 760px) {
   .brand-title, .workspace-chip { display: none; }
 }
@@ -1095,7 +1090,6 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .menu-button { width: 32px; height: 32px; }
   .toolbar-group { gap: 1px; }
   .toolbar-divider { display: none; }
-  #zoomRange { width: 65px; }
   .page-controls { margin-left: 0; }
   .last-controls { margin-left: auto; }
   .app-shell.thumbs-left:not(.thumbs-hidden) .workspace { grid-template-columns: 117px minmax(0,1fr); }

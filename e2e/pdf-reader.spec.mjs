@@ -88,7 +88,9 @@ test("search terms are highlighted over the PDF page, survive zoom, and clear on
   expect(position.height).toBeGreaterThan(1);
   expect(position.inside).toBe(true);
 
+  await page.locator("#fitMenuButton").click();
   await page.locator("#zoomIn").click();
+  await page.keyboard.press("Escape");
   await expect.poll(() => marks.count()).toBeGreaterThan(0);
   await expect(page.locator('.page-shell[data-index="1"] .page-search-highlight.is-current')).toHaveCount(1);
 
