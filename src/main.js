@@ -385,10 +385,18 @@ function renderWorkspaceSidebar() {
     const metadata = document.createElement("span");
     metadata.className = "workspace-meta";
     const title = document.createElement("strong");
-    title.textContent = workspaceDisplayName(item);
-    const caption = document.createElement("small");
-    caption.textContent = t("{0} yer imi · {1} ek sayfa · {2}", item.notes.length, item.linkedPages?.length || 0, item.fileName || (isLinkedOnlyWorkspace(item) ? t("Sayfa derlemesi") : t("PDF açılmadı")));
-    metadata.append(title, caption);
+    const content = item.fileName || (isLinkedOnlyWorkspace(item) ? t("Sayfa derlemesi") : "");
+    title.textContent = `${workspaceDisplayName(item)} - ${content || t("PDF yok")}`;
+    button.title = title.textContent; // The row cuts long file names.
+    metadata.append(title);
+    if (content) {
+      const caption = document.createElement("small");
+      caption.textContent = t("{0} yer imi, {1} ek sayfa", item.notes.length, item.linkedPages?.length || 0);
+      metadata.append(caption);
+    } else {
+      button.classList.add("is-empty");
+      title.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.2h.01"/></svg>');
+    }
     button.append(number, metadata);
     button.addEventListener("click", () => changeWorkspace(item.id));
     const open = document.createElement("button");
@@ -1467,6 +1475,7 @@ function syncPageFieldWidth() {
   ui.pageInput.style.width = `${Math.max(2, ui.pageInput.value.length + 0.8)}ch`;
 }
 
+let pageInputEdited = false;
 function updateToolbar() {
   const hasDoc = Boolean(state.doc);
   ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
@@ -1479,7 +1488,8 @@ function updateToolbar() {
   ui.pageInput.disabled = !hasDoc || shownIndex < 0;
   ui.zoomIn.disabled = !hasDoc || state.scale >= MAX_SCALE;
   ui.zoomOut.disabled = !hasDoc || state.scale <= MIN_SCALE;
-  ui.pageInput.value = shownIndex < 0 && hasDoc ? "" : String(state.current);
+  // A page number being typed stays, even when a page is drawn meanwhile.
+  if (!pageInputEdited) ui.pageInput.value = shownIndex < 0 && hasDoc ? "" : String(state.current);
   ui.pageInput.placeholder = shownIndex < 0 && hasDoc ? "—" : "";
   ui.pageInput.max = String(Math.max(1, state.pageCount));
   syncPageFieldWidth();
@@ -4262,14 +4272,19 @@ document.addEventListener("pointerdown", (event) => {
 });
 ui.prev.addEventListener("click", () => goToPage(stepVisiblePage(-1)));
 ui.next.addEventListener("click", () => goToPage(stepVisiblePage(1)));
-ui.pageInput.addEventListener("input", syncPageFieldWidth);
+ui.pageInput.addEventListener("input", () => { pageInputEdited = true; syncPageFieldWidth(); });
+ui.pageInput.addEventListener("blur", () => { pageInputEdited = false; });
 // A new number replaces the old one, however the field was entered.
 for (const input of [ui.pageInput, ui.zoomInput]) {
   for (const type of ["focus", "click"]) input.addEventListener(type, () => input.select());
 }
-ui.pageInput.addEventListener("change", () => goToPage(ui.pageInput.value));
+function goToTypedPage() {
+  pageInputEdited = false;
+  goToPage(ui.pageInput.value);
+}
+ui.pageInput.addEventListener("change", goToTypedPage);
 ui.pageInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") { goToPage(ui.pageInput.value); ui.pageInput.blur(); }
+  if (event.key === "Enter") { goToTypedPage(); ui.pageInput.blur(); }
 });
 ui.zoomOut.addEventListener("click", () => stepZoom(-1));
 ui.zoomIn.addEventListener("click", () => stepZoom(1));
@@ -4966,7 +4981,6 @@ function hostClick(button) {
   if (!presentation && !document.querySelector("dialog[open]") && !button.disabled) button.click();
 }
 connectHost({
-  openPdf: file => askToOpen(file),
   openExternalPdf,
   openRecentPdf: ({ workspaceId }) => {
     if (backupBusy || document.querySelector("dialog[open]")) return;

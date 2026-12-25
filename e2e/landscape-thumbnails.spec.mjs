@@ -59,6 +59,20 @@ test("a long landscape PDF scrolls to the right preview", async ({ page }) => {
   }
 });
 
+test("a page number being typed survives a redraw", async ({ page }) => {
+  await open(page, 4, () => false);
+  await page.locator("#pageInput").fill("3");
+  const zoom = await page.locator("#zoomInput").inputValue();
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(page.locator("#zoomInput")).not.toHaveValue(zoom); // The page was fitted again.
+  await expect(page.locator("#pageInput")).toHaveValue("3");
+  await page.locator("#pageInput").press("Enter");
+  await expect(page.locator('.thumb-item[data-index="2"]')).toHaveClass(/active/);
+  await page.locator("#pageInput").fill("99");
+  await page.locator("#pageInput").press("Enter");
+  await expect(page.locator("#pageInput")).toHaveValue("4");
+});
+
 test("Control+Command+F is left to macOS, either key alone searches", async ({ page }) => {
   await open(page, 2, () => false);
   await page.keyboard.press("Control+Meta+f");

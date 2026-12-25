@@ -594,8 +594,8 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   overflow: hidden;
 }
 .workspace-sidebar.is-open { transform: translateX(0); }
-.sidebar-header { display: flex; align-items: flex-start; justify-content: space-between; }
-.sidebar-header h2 { font-size: 23px; margin: 6px 0 2px; letter-spacing: -.04em; }
+.sidebar-header { display: flex; align-items: center; justify-content: space-between; }
+.sidebar-header h2 { font-size: 23px; margin: 0; letter-spacing: -.04em; }
 .sidebar-header .icon-button { background: var(--surface-2, #f3f6fb); }
 .sidebar-section-heading {
   display: flex; justify-content: space-between; align-items: center;
@@ -617,7 +617,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .workspace-choice {
   width: 100%; display: flex; align-items: center; gap: 10px;
   border: 1px solid transparent; border-radius: 9px; text-align: left;
-  padding: 9px 11px; background: var(--surface-2, #f7f9fd); color: var(--text-2, #53647b);
+  padding: 9px 11px; min-height: 49px; background: var(--surface-2, #f7f9fd); color: var(--text-2, #53647b);
 }
 .workspace-choice:hover { background: var(--accent-soft, #edf2fd); }
 .workspace-choice.active { background: var(--accent-soft, #ebf1ff); border-color: var(--accent-border, #b7c8fc); color: var(--accent-text, #2f54cc); }
@@ -628,6 +628,11 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .workspace-choice .workspace-meta { min-width: 0; flex: 1; }
 .workspace-choice strong, .workspace-choice small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workspace-choice strong { font-size: 12px; }
+.workspace-choice.is-empty strong { color: var(--warn-text, #945522); }
+.workspace-choice strong svg {
+  width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
 .workspace-choice small { font-size: 10px; color: var(--faint, #8995a7); margin-top: 2px; }
 .create-workspace {
   border: 1px dashed var(--accent-border, #bac9e7); border-radius: 9px; color: var(--accent-text, #3256c6);
