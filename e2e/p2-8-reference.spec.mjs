@@ -58,6 +58,7 @@ for(const kind of KINDS) {
       const c=document.querySelector('.page-shell[data-index="0"] .page-surface canvas');
       return c ? [c.width,c.height] : null;
     }),{timeout:60_000,message:"First full-zoom image paint must finish before zoom"}).not.toBeNull();
+    await page.locator("#fitMenuButton").click();
     await page.locator("#zoomInput").fill("100");
     await page.locator("#zoomInput").press("Enter");
     const reports=[];

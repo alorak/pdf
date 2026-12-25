@@ -379,7 +379,6 @@ export default {
   "Sayfa numarası": "Numéro de page",
   "Sonraki sayfa": "Page suivante",
   "PDF içinde ara": "Rechercher dans le PDF",
-  "Yakınlaştırma": "Zoom",
   "Uzaklaştır": "Zoom arrière",
   "Yakınlaştırma kaydırıcısı": "Curseur de zoom",
   "Yakınlaştırma yüzdesi": "Pourcentage de zoom",

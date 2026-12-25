@@ -8,7 +8,7 @@ async function openPdf(page, pages) {
   await page.locator("#confirmReplace").click();
 }
 
-test("a narrow window shortens the file name and hides zoom, never paging, search or the view menus", async ({ page }) => {
+test("a narrow window shortens the file name and never hides paging, search or the view menus", async ({ page }) => {
   await page.goto("");
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
@@ -35,7 +35,6 @@ test("a narrow window shortens the file name and hides zoom, never paging, searc
       };
     });
     expect(result, `at ${width}px`).toEqual({ overflow: 0, outside: [] });
-    await expect(page.locator(".zoom-controls")).toBeVisible({ visible: width > 1040 });
   }
   await page.setViewportSize({ width: 870, height: 700 });
   expect(await page.locator("#fileLabel").evaluate(label => label.clientWidth)).toBeGreaterThan(100);
@@ -64,15 +63,23 @@ test("the page field is ready for a new number and highlights itself, not the te
   await expect(page.locator("#pageInput")).not.toBeFocused();
 });
 
-test("the fit menu takes a custom zoom, also where the toolbar has no room for zoom", async ({ page }) => {
+test("all zoom controls are in the fit menu, which stays open for the buttons and the slider", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 700 });
   await page.goto("");
   await openPdf(page, 3);
   await expect(page.locator("#pageTotal")).toHaveText("3");
   await expect(page.locator("#zoomInput")).toBeHidden();
-  const menu = page.locator("#fitMenu"), input = page.locator("#customZoomInput"), row = page.locator("#customZoom");
+  const menu = page.locator("#fitMenu"), input = page.locator("#zoomInput"), row = page.locator("#customZoom");
   await page.locator("#fitMenuButton").click();
   await expect(row).not.toHaveClass(/is-selected/);
+  await page.locator("#zoomRange").fill("100");
+  await expect(input).toHaveValue("100");
+  await page.locator("#zoomIn").click();
+  expect(Number(await input.inputValue())).toBeGreaterThan(100);
+  await page.locator("#zoomOut").click();
+  await expect(input).toHaveValue("100");
+  await expect(menu).toBeVisible();
+  await expect(row).toHaveClass(/is-selected/);
   await input.click();
   await page.keyboard.type("135");
   await page.keyboard.press("Enter");

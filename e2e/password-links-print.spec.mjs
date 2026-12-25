@@ -76,6 +76,7 @@ test("web links open safely and internal links jump to their place", async ({ pa
   await web.click();
   await (await popup).waitForURL("https://example.com/makale?id=1");
 
+  await page.locator("#fitMenuButton").click();
   await page.locator("#zoomInput").fill("150");
   await page.locator("#zoomInput").press("Enter");
   await expect(links).toHaveCount(4);
