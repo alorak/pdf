@@ -71,7 +71,13 @@ button, input, dialog { color: inherit; }
   white-space: nowrap;
 }
 .app-shell.library-open .file-group { display: none; }
-.file-group { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 0 auto; }
+/* The file name gives way first; whatever else is on the left scrolls. The
+   negative margin leaves room for focus rings inside the scrolling box. */
+.file-group {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto;
+  margin: -5px; padding: 5px; overflow-x: auto; scrollbar-width: none;
+}
+.file-group::-webkit-scrollbar { display: none; }
 .workspace-chip { border: 1px solid var(--border, #e2e9f7); background: var(--accent-soft, #f1f5fd); color: var(--accent-text, #3858a9); border-radius: 7px; padding: 6px 9px; font-size: 11px; font-weight: 750; white-space: nowrap; }
 .primary-button {
   height: 38px; min-width: 82px; padding: 0 15px;
@@ -87,7 +93,8 @@ button, input, dialog { color: inherit; }
 .primary-button svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .file-label {
   color: var(--text-2, #56647d); font-size: 12px; font-weight: 550;
-  white-space: nowrap; flex: 0 0 auto;
+  white-space: nowrap; flex: 0 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
 }
 .icon-button.file-info-button {
   width: 27px; height: 27px; padding: 4px; flex: 0 0 27px;
@@ -1048,6 +1055,18 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 @media (max-width: 1050px) {
   .toolbar-spacer { flex-basis: 5px; }
   .page-controls, .last-controls { margin-left: 0; }
+}
+/* Narrow windows: zoom also works from the keyboard and the fit menu, so it makes
+   room for paging, search and the view menus. Phones scroll the toolbar instead. */
+@media (min-width: 640px) and (max-width: 1040px) {
+  .zoom-controls, .zoom-controls + .presentation-button + .toolbar-divider { display: none; }
+}
+@media (min-width: 640px) and (max-width: 760px) {
+  .brand-title, .workspace-chip { display: none; }
+}
+@media (max-width: 639px) {
+  .file-group { flex-shrink: 0; }
+  .file-label { max-width: 150px; }
 }
 @media (max-width: 670px) {
   .topbar { gap: 7px; padding: 6px 10px; }
