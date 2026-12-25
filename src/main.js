@@ -5012,13 +5012,13 @@ connectHost({
   backup: () => hostClick(ui.backupExport),
 });
 
-for (const input of document.querySelectorAll('#themeChoice input')) {
-  input.checked = input.value === window.pdfTheme.choice;
-  input.addEventListener("change", () => {
-    window.pdfTheme.set(input.value);
-    publishTheme(window.pdfTheme.choice);
-  });
-}
+const themeChoice = $("themeChoice");
+themeChoice.value = window.pdfTheme.choice;
+enhanceSelect(themeChoice);
+themeChoice.addEventListener("change", () => {
+  window.pdfTheme.set(themeChoice.value);
+  publishTheme(window.pdfTheme.choice);
+});
 publishTheme(window.pdfTheme.choice);
 
 const languageChoice = $("languageChoice");

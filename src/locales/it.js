@@ -450,7 +450,7 @@ export default {
   "Dil": "Lingua",
   "Sistem dili": "Lingua di sistema",
   "Tema": "Tema",
-  "Sistem": "Sistema",
+  "Sistem teması": "Tema di sistema",
   "Açık": "Chiaro",
   "Koyu": "Scuro",
   "PDF dosyaları ve yer imleri bu tarayıcıda her workspace için ayrı saklanır. Tarayıcı verilerini silersen kaybolabilirler.": "I file PDF e i segnalibri vengono salvati in questo browser, separatamente per ogni area. Se cancelli i dati del browser, potrebbero andare persi.",

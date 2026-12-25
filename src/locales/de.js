@@ -450,7 +450,7 @@ export default {
   "Dil": "Sprache",
   "Sistem dili": "Systemsprache",
   "Tema": "Design",
-  "Sistem": "System",
+  "Sistem teması": "Systemdesign",
   "Açık": "Hell",
   "Koyu": "Dunkel",
   "PDF dosyaları ve yer imleri bu tarayıcıda her workspace için ayrı saklanır. Tarayıcı verilerini silersen kaybolabilirler.": "PDF-Dateien und Lesezeichen werden in diesem Browser für jeden Arbeitsbereich getrennt gespeichert. Wenn du die Browserdaten löschst, können sie verloren gehen.",

@@ -450,7 +450,7 @@ export default {
   "Dil": "Language",
   "Sistem dili": "System language",
   "Tema": "Theme",
-  "Sistem": "System",
+  "Sistem teması": "System theme",
   "Açık": "Light",
   "Koyu": "Dark",
   "PDF dosyaları ve yer imleri bu tarayıcıda her workspace için ayrı saklanır. Tarayıcı verilerini silersen kaybolabilirler.": "PDF files and bookmarks are stored in this browser, separately for each workspace. Clearing your browser data may erase them.",

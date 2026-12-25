@@ -450,7 +450,7 @@ export default {
   "Dil": "Langue",
   "Sistem dili": "Langue du système",
   "Tema": "Thème",
-  "Sistem": "Système",
+  "Sistem teması": "Thème du système",
   "Açık": "Clair",
   "Koyu": "Sombre",
   "PDF dosyaları ve yer imleri bu tarayıcıda her workspace için ayrı saklanır. Tarayıcı verilerini silersen kaybolabilirler.": "Les fichiers PDF et les signets sont enregistrés dans ce navigateur, séparément pour chaque espace. Effacer les données du navigateur peut les supprimer.",
