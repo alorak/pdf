@@ -58,8 +58,6 @@ for (const count of pagesToTest) {
       mimeType: "application/pdf",
       buffer: file,
     });
-    await expect(page.locator("#replaceDialog")).toBeVisible();
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText(String(count), { timeout: 120_000 });
     const initialMs = Math.round(performance.now() - started);
     console.log('P2_RENDER_DIAG', await page.evaluate(() => {

@@ -16,7 +16,6 @@ for (const [locale, language] of [["en-US", "en"], ["tr-TR", "tr"], ["de-AT", "d
       const chooser = page.waitForEvent("filechooser");
       await page.locator("#emptyOpenButton").click();
       await (await chooser).setFiles({ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from(createPdfFixture(3)) });
-      await page.locator("#confirmReplace").click();
       await expect(page.locator("#pageTotal")).toHaveText("3");
       await page.locator("#menuButton").click();
       await page.locator("#openLibrary").click();

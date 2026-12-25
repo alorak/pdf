@@ -51,7 +51,6 @@ for(const kind of KINDS) {
     await page.locator("#emptyOpenButton").click();
     const chooser=await chooserPromise;
     await chooser.setFiles({name:kind+".pdf",mimeType:"application/pdf",buffer:pdf});
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText("3",{timeout:60_000});
     // Ensure first paint has settled before a user zoom forces cancellation/repaint.
     const initialPaint = await expect.poll(async()=>page.evaluate(()=>{

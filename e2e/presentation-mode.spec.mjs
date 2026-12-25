@@ -17,8 +17,6 @@ async function openSlides(page, { fallback = false } = {}) {
   await page.locator("#emptyOpenButton").click();
   const chooser = await chooserPromise;
   await chooser.setFiles({ name: "slides.pdf", mimeType: "application/pdf", buffer: Buffer.from(await pdf.save()) });
-  await expect(page.locator("#replaceDialog")).toBeVisible();
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#presentationButton")).toBeEnabled();
   await expect(page.locator("#pageTotal")).toHaveText("3");
 }

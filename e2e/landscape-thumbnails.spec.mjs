@@ -6,7 +6,6 @@ async function open(page, pages, isLandscape) {
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
   await (await chooser).setFiles({ name: "slides.pdf", mimeType: "application/pdf", buffer: createPdfFixture(pages, { isLandscape }) });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText(String(pages));
 }
 const preview = (page, index) => page.locator(`.thumb-item[data-index="${index}"] .thumb-preview`);

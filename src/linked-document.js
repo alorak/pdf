@@ -120,7 +120,7 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
         const index = mapping.findIndex(entry => entry.documentPdf === documentPdf && entry.page === page);
         return index < 0 ? null : index + 1;
       },
-      getMetadata: async () => ({ info: { Title: t("Workspace sayfa derlemesi") }, metadata: null }),
+      getMetadata: async () => ({ info: { Title: t("Çalışma alanının sayfa derlemesi") }, metadata: null }),
       destroy,
       sources: mapping.map((entry) => entry.page),
       missing,

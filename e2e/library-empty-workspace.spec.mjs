@@ -35,7 +35,7 @@ test("Library existing empty workspace opens the reader without prompting for a 
 
   await openLibrary(page);
   await expect(page.locator("#libraryWorkspaceGrid .library-workspace-select").first())
-    .toContainText("Workspace'i aç");
+    .toContainText("Çalışma alanını aç");
   await page.locator("#libraryWorkspaceGrid .library-workspace-select").first().click();
   await expectEmptyWorkspace(page, "W1");
 
@@ -58,7 +58,7 @@ test("Library new slot creates an empty workspace and allows both import paths",
 
   await openLibrary(page);
   const cards = page.locator("#libraryWorkspaceGrid .library-workspace-select");
-  await expect(cards.nth(1)).toHaveAttribute("aria-label", /Yeni workspace oluştur \(W2\)/);
+  await expect(cards.nth(1)).toHaveAttribute("aria-label", /Yeni çalışma alanı oluştur \(W2\)/);
   await cards.nth(1).click();
   await expectEmptyWorkspace(page, "W2");
 
@@ -86,7 +86,7 @@ test("Library bags show independent grids and survive reload", async ({ page }) 
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
   await openLibrary(page);
   const cards = page.locator("#libraryWorkspaceGrid .library-workspace-select");
-  await expect(cards).toHaveCount(20);
+  await expect(cards).toHaveCount(2);
   await page.locator("#createWorkspaceBag").click();
   await page.locator("#askDialogInput").fill("Discarded");
   await page.keyboard.press("Escape");
@@ -96,7 +96,7 @@ test("Library bags show independent grids and survive reload", async ({ page }) 
   await page.keyboard.press("Enter");
   await expect(page.locator("#libraryBagSelect")).toHaveValue("2");
   await expect(page.locator("#libraryWorkspaceCount")).toHaveText("1 / 20");
-  await expect(cards).toHaveCount(20);
+  await expect(cards).toHaveCount(2);
   await expect(cards.first()).toHaveAttribute("aria-label", /^W2:/);
   await page.locator("#libraryBagSelect").selectOption("0");
   await expect(cards.first()).toHaveAttribute("aria-label", /^W1:/);
@@ -113,7 +113,7 @@ test("Library bags show independent grids and survive reload", async ({ page }) 
   await openLibrary(page);
   await expect(page.locator("#libraryBagSelect")).toHaveValue("2");
   await expect(page.locator("#libraryWorkspaceCount")).toHaveText("2 / 20");
-  await expect(cards).toHaveCount(20);
+  await expect(cards).toHaveCount(3);
   await page.locator("#libraryBagSelect").selectOption("0");
   await expect(page.locator("#libraryWorkspaceCount")).toHaveText("1 / 20");
   await expect(cards.first()).toHaveAttribute("aria-label", /^W1:/);
@@ -157,7 +157,7 @@ test("move preserves real PDF and bookmarks; bag deletion is scoped and atomic",
   await page.locator("#libraryBagSelect").selectOption("2");
   await expect(page.locator("#libraryWorkspaceGrid")).toContainText("delete.pdf");
   await page.locator("#deleteWorkspaceBag").click();
-  await expect(page.locator("#deleteWorkspaceBagSummary")).toContainText("1 workspace, 1 PDF");
+  await expect(page.locator("#deleteWorkspaceBagSummary")).toContainText("1 çalışma alanı, 1 PDF");
   await expect(page.locator("#confirmDeleteWorkspaceBag")).toBeDisabled();
   await page.locator("#cancelDeleteWorkspaceBag").click();
   await expect(page.locator("#libraryWorkspaceGrid")).toContainText("delete.pdf");

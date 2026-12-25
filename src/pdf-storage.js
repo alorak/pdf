@@ -5,7 +5,7 @@ let databasePromise;
 
 export function openDatabase() {
   if (databasePromise) return databasePromise;
-  if (typeof indexedDB === "undefined") return Promise.reject(new Error(t("IndexedDB kullanılamıyor")));
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error(t("Kayıt alanı kullanılamıyor")));
   databasePromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
@@ -48,7 +48,7 @@ async function transaction(mode, requestFactory) {
 }
 
 export async function saveWorkspacePdf(workspaceId, file) {
-  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file) throw new Error(t("Geçersiz workspace PDF"));
+  if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file) throw new Error(t("Çalışma alanının PDF'si geçersiz"));
   await transaction("readwrite", (store) => store.put({
     workspaceId,
     name: file.name,
@@ -95,7 +95,7 @@ export function replaceWorkspacePdfInDatabase(db, workspaceId, file, metadata) {
         try { metadata.rollback(); } catch (rollbackError) {
           reject(new AggregateError(
             [primaryError || tx.error || new Error(t("PDF işlemi iptal edildi")), rollbackError],
-            t("PDF kaydı geri alındı ancak workspace bilgisi geri alınamadı"),
+            t("PDF kaydı geri alındı ancak çalışma alanının bilgileri geri alınamadı"),
           ));
           return;
         }

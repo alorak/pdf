@@ -27,7 +27,6 @@ test("a word drawn with several fonts is found and highlighted", async ({ page }
   const chooser = page.waitForEvent("filechooser");
   await page.locator("#emptyOpenButton").click();
   await (await chooser).setFiles({ name: "split.pdf", mimeType: "application/pdf", buffer: splitFontPdf() });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText("1");
   await expect(page.locator(".textLayer span").first()).toBeAttached();
   await page.locator("#searchToggle").click();

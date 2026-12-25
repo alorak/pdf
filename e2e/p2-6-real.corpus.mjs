@@ -68,7 +68,6 @@ for (const item of cases) {
     await page.locator("#emptyOpenButton").click();
     const chooser = await chooserWait;
     await chooser.setFiles(path);
-    await page.locator("#confirmReplace").click();
     try {
       await expect(page.locator("#pageTotal")).not.toHaveText("0", { timeout: 45_000 });
     } catch (error) {

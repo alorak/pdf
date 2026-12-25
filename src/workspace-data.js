@@ -30,7 +30,7 @@ function transactionResult(db, stores, mode, action) {
 function assertRevision(value, expected) {
   const current = value?.revision ?? 0;
   if (expected !== current) {
-    const error = new Error(t("Workspace başka bir sekmede değişti. Yeni kayıt için sayfayı yenile."));
+    const error = new Error(t("Çalışma alanı başka bir sekmede değişti. Yeni kayıt için sayfayı yenile."));
     error.name = "WorkspaceConflictError";
     throw error;
   }
@@ -258,7 +258,7 @@ export async function parseWorkspaceBackup(blob) {
   const state = readWorkspaces(JSON.stringify(manifest.state));
   if (state.items.length !== manifest.state.items.length ||
     (state.bags?.length || 0) !== (manifest.state.bags?.length || 0) ||
-    (manifest.version === 1 && state.bags?.length)) throw new Error(t("Yedekte geçersiz workspace veya çalışma çantası kayıtları var"));
+    (manifest.version === 1 && state.bags?.length)) throw new Error(t("Yedekte geçersiz çalışma alanı veya çalışma çantası kayıtları var"));
   return { state, records, createdAt: manifest.createdAt };
 }
 

@@ -145,7 +145,7 @@ export function parseLinkedPageSelection(input, pageCount) {
     if (to - from + 1 > MAX_LINKED_PAGES) throw new Error(t("Bir seferde en fazla 100 sayfa seçebilirsin."));
     for (let page = from; page <= to; page++) {
       pages.add(page);
-      if (pages.size > MAX_LINKED_PAGES) throw new Error(t("Bir workspace en fazla 100 bağlantılı sayfa tutabilir."));
+      if (pages.size > MAX_LINKED_PAGES) throw new Error(t("Bir çalışma alanı en fazla 100 bağlantılı sayfa tutabilir."));
     }
   }
   return [...pages];

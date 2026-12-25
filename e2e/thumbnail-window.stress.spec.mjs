@@ -13,7 +13,6 @@ test(`P2.4-C thumbnail window: ${pages} pages, vertical/bottom strips, deep clic
     name: "thumbnail-window.pdf", mimeType: "application/pdf",
     buffer: generatePdfFixture(pages),
   });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText(String(pages), { timeout: 120000 });
   await expect.poll(() => page.locator(".page-surface canvas").count(), { timeout: 30000 }).toBeGreaterThan(0);
   await expect(page.locator("#thumbList")).toHaveClass(/virtual-thumbnails/);

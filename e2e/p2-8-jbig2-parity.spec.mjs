@@ -64,7 +64,6 @@ for(const item of cases){
     const pick=page.waitForEvent("filechooser");
     await page.locator("#emptyOpenButton").click();
     await(await pick).setFiles(item.pdfPath);
-    await page.locator("#confirmReplace").click();
     await expect(page.locator("#pageTotal")).toHaveText("1",{timeout:90_000});
     // Poppler at 72 DPI maps PDF points to pixels at exactly 100% zoom/DPR=1.
     await page.locator("#fitMenuButton").click();

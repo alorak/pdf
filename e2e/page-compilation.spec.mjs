@@ -31,7 +31,6 @@ test("page-only workspace reorders its source pages and exports original PDF pag
   await page.locator("#emptyOpenButton").click();
   const chooser = await chooserEvent;
   await chooser.setFiles({ name: "vector-source.pdf", mimeType: "application/pdf", buffer: fixture() });
-  await page.locator("#confirmReplace").click();
   await expect(page.locator("#pageTotal")).toHaveText("3");
 
   await page.locator("#menuButton").click();
