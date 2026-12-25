@@ -33,3 +33,12 @@ test("a narrow window shortens the file name and hides zoom, never paging, searc
   await page.setViewportSize({ width: 870, height: 700 });
   expect(await page.locator("#fileLabel").evaluate(label => label.clientWidth)).toBeGreaterThan(100);
 });
+
+test("the logo and the file name keep the normal pointer", async ({ page }) => {
+  await page.goto("");
+  for (const target of [".brand-title", ".brand-dot", "#fileLabel"]) {
+    await expect(page.locator(target)).toHaveCSS("cursor", "default");
+  }
+  await expect(page.locator(".brand-dot")).toHaveCSS("user-select", "none");
+  await expect(page.locator("#menuButton")).toHaveCSS("cursor", "pointer");
+});
