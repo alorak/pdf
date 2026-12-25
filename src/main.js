@@ -31,7 +31,7 @@ import { evictDistantPages, flattenOutline, MAX_SEARCH_RESULTS } from "./pdf-nav
 import { VIRTUAL_PAGE_THRESHOLD, pageOffsets, pageWindow, pageSpacerHeights } from "./page-window.js";
 import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
-import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
+import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset, landscapeThumbHeight } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
 import { saveFile, connectHost, publishRecents, publishTheme, publishLanguage, openExternalUrl, printPdf } from "./platform.js";
 import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
@@ -2131,6 +2131,7 @@ function makeThumbnailEntry(index) {
       showToast(t("Sayfa bağlantısı kaldırıldı. Kaynak PDF korunuyor."));
     });
     entry.append(thumb, remove, grip, unlink);
+    shapeThumbnail(entry, getDimensions(index));
     entry.addEventListener("contextmenu", (event) => {
       if (!state.doc) return;
       event.preventDefault();
@@ -2140,6 +2141,13 @@ function makeThumbnailEntry(index) {
     state.thumbs[index] = thumb;
     state.thumbEntries[index] = entry;
     return entry;
+}
+
+/** Items of a virtual list share one size, so there the first page decides. */
+function shapeThumbnail(entry, size) {
+  const height = landscapeThumbHeight(state.thumbVirtual ? getDimensions(0) : size);
+  entry.classList.toggle("landscape", height > 0);
+  entry.style.setProperty("--thumb-height", height + "px");
 }
 
 function ensureThumbnailEntry(index) {
@@ -2188,7 +2196,9 @@ function clearThumbnailEntries() {
 
 function thumbnailGeometry() {
   const horizontal = state.thumbPosition === "bottom";
-  return { horizontal, size: horizontal ? 92 : 185, gap: 15,
+  const landscape = landscapeThumbHeight(getDimensions(0));
+  const size = horizontal ? (landscape ? 140 : 92) : (landscape ? landscape + 35 : 185); // As in style.css.
+  return { horizontal, size, gap: 15,
     offset: horizontal ? ui.thumbList.scrollLeft : ui.thumbList.scrollTop,
     viewport: horizontal ? ui.thumbList.clientWidth : ui.thumbList.clientHeight,
     padding: horizontal ? 22 : 6 };
@@ -2472,6 +2482,7 @@ async function renderThumb(index, generation, epoch) {
     const slot = state.thumbs[index]?.querySelector(".thumb-preview");
     if (!slot) return;
     const original = page.getViewport({ scale: 1 });
+    shapeThumbnail(state.thumbEntries[index], original);
     const logicalScale = Math.min((slot.clientWidth - 3) / original.width, (slot.clientHeight - 3) / original.height);
     const density = Math.min(1.5, window.devicePixelRatio || 1);
     const viewport = page.getViewport({ scale: Math.max(0.01, logicalScale) * density });
@@ -4352,7 +4363,8 @@ ui.searchQuery.addEventListener("keydown", event => {
   }
 });
 document.addEventListener("keydown", event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f"
+  // Both together is the full screen shortcut of macOS.
+  if (event.ctrlKey !== event.metaKey && event.key.toLowerCase() === "f"
     && state.doc && ui.libraryPage.hidden) {
     event.preventDefault();
     setSearchVisible(true);

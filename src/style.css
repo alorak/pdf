@@ -250,6 +250,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 /* P2.4-C: deterministic item size keeps native scrollbars accurate while only
    the visible thumbnail window has live DOM/canvas and event listeners. */
 .thumb-list.virtual-thumbnails .thumb-entry { height: 185px; overflow: hidden; }
+.thumb-list.virtual-thumbnails .thumb-entry.landscape { height: calc(var(--thumb-height) + 35px); }
 .thumb-list.virtual-thumbnails .thumb-number {
   max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
@@ -314,6 +315,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   background: #fff; border: 1px solid var(--border, #dde4ef); border-radius: 3px;
   box-shadow: 0 2px 6px var(--shadow, #1a294219); overflow: hidden;
 }
+.thumb-entry.landscape .thumb-preview { width: 132px; height: var(--thumb-height); }
 .thumb-item.active .thumb-preview { border: 2px solid #4c72ef; box-shadow: 0 0 0 2px #4c72ef1c; }
 .thumb-preview canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
 .thumb-number { font-size: 11px; font-weight: 650; }
@@ -341,6 +343,8 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .app-shell.thumbs-bottom .thumb-item { padding: 4px; gap: 4px; }
 .app-shell.thumbs-bottom .thumb-remove { top: 0; right: 0; }
 .app-shell.thumbs-bottom .thumb-preview { height: 103px; width: 78px; }
+.app-shell.thumbs-bottom .thumb-entry.landscape { width: 140px; }
+.app-shell.thumbs-bottom .thumb-entry.landscape .thumb-preview { width: 132px; height: min(103px, var(--thumb-height)); }
 .app-shell.thumbs-bottom .thumb-number { font-size: 10px; }
 
 /* P1.2: PDF find and original-document outline. */
@@ -1098,6 +1102,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .thumb-entry { width: 100px; }
   .thumb-item { padding: 4px; }
   .thumb-preview { width: 82px; height: 110px; }
+  .thumb-entry.landscape .thumb-preview { width: 92px; height: calc(var(--thumb-height) * .7); }
   .pane-heading { flex-direction: column; align-items: stretch; gap: 5px; padding: 11px 6px 8px; }
   .thumb-filter { flex-direction: column; }
   .thumb-filter-button { padding: 5px 4px; font-size: 10px; }
@@ -1107,6 +1112,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .app-shell.thumbs-bottom .thumb-list { padding: 9px 12px; }
   .app-shell.thumbs-bottom .thumb-preview { width: 63px; height: 82px; }
   .app-shell.thumbs-bottom .thumb-entry { width: 72px; }
+  .app-shell.thumbs-bottom .thumb-entry.landscape .thumb-preview { height: min(82px, var(--thumb-height)); }
   .pages { padding: 24px 28px 40px; gap: 36px; }
 }
 @media (max-width: 430px) {

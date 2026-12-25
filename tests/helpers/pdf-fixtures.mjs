@@ -4,7 +4,7 @@
  * and distinct text streams for page indexing/search/large-document stress tests.
  * Byte offsets are computed from ASCII-only fixtures.
  */
-export function createPdfFixture(pageCount, { uniqueText = true, prefix = "FIXTURE" } = {}) {
+export function createPdfFixture(pageCount, { uniqueText = true, prefix = "FIXTURE", isLandscape = () => false } = {}) {
   if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 5000) {
     throw new RangeError("Page count must be between 1 and 5000");
   }
@@ -28,7 +28,7 @@ export function createPdfFixture(pageCount, { uniqueText = true, prefix = "FIXTU
   for (let index = 0; index < pageCount; index++) {
     const content = uniqueText ? contentRef(index) : sharedContentRef;
     objects.set(pageRef(index),
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${content} 0 R >>`);
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${isLandscape(index) ? "1280 720" : "595 842"}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${content} 0 R >>`);
     if (uniqueText) objects.set(content, makeContent(index));
   }
   const total = Math.max(...objects.keys());

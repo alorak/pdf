@@ -24,6 +24,13 @@ export function thumbnailWindow(count, scroll, viewport, size, gap, overscan = 5
     total,
   };
 }
+/** Landscape pages get a wide preview instead of a strip inside a portrait box.
+ * The height for LANDSCAPE_THUMB_WIDTH, or 0 for a portrait page. */
+export const LANDSCAPE_THUMB_WIDTH = 132;
+export function landscapeThumbHeight({ width, height }) {
+  if (!(width >= height && height > 0)) return 0;
+  return Math.round(LANDSCAPE_THUMB_WIDTH / Math.min(2.5, width / height));
+}
 export function thumbnailScrollOffset(index, size, gap) {
   return Math.max(0, index) * (size + gap);
 }

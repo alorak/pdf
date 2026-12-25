@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { thumbnailWindow, thumbnailScrollOffset } from "../src/thumbnail-window.js";
+import { thumbnailWindow, thumbnailScrollOffset, landscapeThumbHeight } from "../src/thumbnail-window.js";
 
 test("vertical 5000 thumbnail list keeps exactly the same scroll extent with bounded DOM", () => {
   const size = 185, gap = 15, count = 5000;
@@ -29,4 +29,12 @@ test("horizontal layout preserves width and order at middle and end", () => {
 test("validation refuses invalid geometry", () => {
   assert.throws(() => thumbnailWindow(5, 0, 100, 0, 15), RangeError);
   assert.throws(() => thumbnailWindow(-1, 0, 100, 92, 15), RangeError);
+});
+
+test("only landscape and square pages get a wide preview, and never a sliver", () => {
+  assert.equal(landscapeThumbHeight({ width: 595, height: 842 }), 0);
+  assert.equal(landscapeThumbHeight({ width: 1280, height: 720 }), 74);
+  assert.equal(landscapeThumbHeight({ width: 500, height: 500 }), 132);
+  assert.equal(landscapeThumbHeight({ width: 5000, height: 100 }), 53);
+  assert.equal(landscapeThumbHeight({ width: 0, height: 0 }), 0);
 });
