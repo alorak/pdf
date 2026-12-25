@@ -587,6 +587,9 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .replace-dialog .dialog-top { margin-bottom: 12px; }
 .replace-dialog p { margin: 0 0 24px; color: #66768d; font-size: 13px; line-height: 1.65; }
 .replace-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.ask-dialog-message { white-space: pre-line; }
+.ask-dialog-field { margin: 0 0 24px; }
+.ask-dialog-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #b7c3d5; border-radius: 9px; font: inherit; color: inherit; background: #fff; }
 .danger-button {
   border: 1px solid #c43f52; background: #cc465d; color: #fff;
   border-radius: 9px; padding: 9px 16px; font-size: 12px; font-weight: 750;

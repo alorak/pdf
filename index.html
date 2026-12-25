@@ -393,6 +393,22 @@
       </div>
     </dialog>
 
+    <dialog id="askDialog" class="settings-dialog replace-dialog" aria-labelledby="askDialogTitle" aria-describedby="askDialogMessage">
+      <form id="askDialogForm">
+        <div class="dialog-top">
+          <div><span id="askDialogEyebrow" class="eyebrow">ONAY</span><h2 id="askDialogTitle"></h2></div>
+        </div>
+        <p id="askDialogMessage" class="ask-dialog-message"></p>
+        <div id="askDialogField" class="ask-dialog-field" hidden>
+          <input id="askDialogInput" type="text" autocomplete="off" aria-labelledby="askDialogTitle">
+        </div>
+        <div class="replace-actions">
+          <button id="askDialogCancel" class="secondary-button" type="button">İptal</button>
+          <button id="askDialogConfirm" class="primary-button" type="submit">Devam et</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="dropOverlay" class="drop-overlay" hidden><div><span class="drop-icon">↘</span><strong>PDF dosyanı bırak</strong><small>Belgen burada, cihazında açılacak</small></div></div>
     <div id="selectionMenu" class="selection-menu" role="menu" aria-label="Seçili metin işlemleri" hidden>
       <button id="copySelection" type="button" role="menuitem">Kopyala</button>
