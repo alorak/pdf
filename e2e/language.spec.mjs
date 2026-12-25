@@ -41,11 +41,13 @@ for (const [locale, language] of [["en-US", "en"], ["tr-TR", "tr"], ["de-AT", "d
 test("a chosen language is kept and the system language can be restored", async ({ page }) => {
   await page.goto("");
   await page.locator("#menuButton").click();
-  await page.getByLabel("Dil", { exact: true }).selectOption("de");
+  await page.getByRole("combobox", { name: "Dil", exact: true }).click();
+  await page.getByRole("option", { name: "Deutsch" }).click();
   await expect(page.locator("#emptyOpenButton")).toContainText(OPEN.de);
   await page.reload();
   await expect(page.locator("#emptyOpenButton")).toContainText(OPEN.de);
   await page.locator("#menuButton").click();
-  await page.getByLabel("Sprache", { exact: true }).selectOption("system");
+  await page.getByRole("combobox", { name: "Sprache", exact: true }).click();
+  await page.getByRole("listbox", { name: "Sprache" }).getByRole("option").first().click();
   await expect(page.locator("#emptyOpenButton")).toContainText(OPEN.tr);
 });

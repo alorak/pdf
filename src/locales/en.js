@@ -103,6 +103,8 @@ export default {
   "Yüksekliğe sığdır": "Fit height",
   "Tamamını sığdır": "Fit page",
   "Özel yakınlaştırma": "Custom zoom",
+  "Önce bir PDF aç.": "Open a PDF first.",
+  "Özel yakınlaştırma": "Custom zoom",
   "Sığdırma: {0}": "Fit: {0}",
   "Bağlantının gittiği sayfa bu derlemede yok.": "The page this link points to is not in this compilation.",
   "Bağlantının gittiği sayfa bulunamadı.": "The page this link points to was not found.",

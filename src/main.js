@@ -4982,7 +4982,8 @@ connectHost({
   fitPage: () => { if (state.doc && !presentation) applyFit("page"); },
   fitWidth: () => { if (state.doc && !presentation) applyFit("width"); },
   presentation: () => hostClick(ui.presentationButton),
-  print: () => void startPrint(),
+  print: () => { if (state.doc) void startPrint(); else showToast(t("Önce bir PDF aç.")); },
+  pdfInfo: () => { if (state.doc) hostClick(ui.pdfInfoButton); else showToast(t("Önce bir PDF aç.")); },
   notify: message => showToast(String(message)),
   backup: () => hostClick(ui.backupExport),
 });
@@ -4998,11 +4999,13 @@ publishTheme(window.pdfTheme.choice);
 
 const languageChoice = $("languageChoice");
 languageChoice.value = window.pdfLanguage.choice;
+const showLanguageChoice = enhanceSelect(languageChoice);
 languageChoice.addEventListener("change", async () => {
   // Texts are chosen while the page loads, so a new language needs a reload.
   try { await flushPendingSaves(); }
   catch (error) {
     languageChoice.value = window.pdfLanguage.choice;
+    showLanguageChoice();
     showToast(error.message);
     return;
   }

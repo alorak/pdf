@@ -103,6 +103,8 @@ export default {
   "Yüksekliğe sığdır": "An Höhe anpassen",
   "Tamamını sığdır": "Ganze Seite",
   "Özel yakınlaştırma": "Eigener Zoom",
+  "Önce bir PDF aç.": "Öffne zuerst ein PDF.",
+  "Özel yakınlaştırma": "Eigener Zoom",
   "Sığdırma: {0}": "Anpassung: {0}",
   "Bağlantının gittiği sayfa bu derlemede yok.": "Die Zielseite dieses Links ist nicht in dieser Zusammenstellung.",
   "Bağlantının gittiği sayfa bulunamadı.": "Die Zielseite dieses Links wurde nicht gefunden.",

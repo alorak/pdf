@@ -103,6 +103,8 @@ export default {
   "Yüksekliğe sığdır": "Adatta all'altezza",
   "Tamamını sığdır": "Pagina intera",
   "Özel yakınlaştırma": "Zoom personalizzato",
+  "Önce bir PDF aç.": "Apri prima un PDF.",
+  "Özel yakınlaştırma": "Zoom personalizzato",
   "Sığdırma: {0}": "Adattamento: {0}",
   "Bağlantının gittiği sayfa bu derlemede yok.": "La pagina a cui porta questo link non è in questa compilazione.",
   "Bağlantının gittiği sayfa bulunamadı.": "La pagina a cui porta questo link non è stata trovata.",
