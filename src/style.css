@@ -23,6 +23,9 @@
   --shadow: rgb(0 0 0 / .45); --overlay: #12161fde; --toast: #35435c;
 }
 
+/* Until i18n.js has replaced the Turkish texts of index.html. */
+:root[data-translating] body { visibility: hidden; }
+
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 button, input { font: inherit; }
@@ -1164,6 +1167,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 @media (prefers-reduced-motion: reduce) { .select-button, .select-button::after { transition: none; } }
 .library-bag-controls .select-box { flex: 0 1 260px; }
 .workspace-sidebar .select-box { flex: 0 0 auto; margin-bottom: 8px; }
+.workspace-sidebar .select-box:has(#languageChoice) { margin: 0; }
 
 .library-workspace-move {
   position: absolute; z-index: 1; top: 10px; left: 10px;

@@ -13,6 +13,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
+    locale: "tr-TR", // The specs name the Turkish texts.
     ...base.use,
     launchOptions: {
       args: ["--enable-precise-memory-info"],

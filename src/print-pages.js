@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { PDFDocument } from "pdf-lib";
 
 const PRINT_DPI = 200;
@@ -34,10 +35,10 @@ export async function renderPagesForPrint({ doc, pages, onProgress = () => {}, i
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
       const canvasContext = canvas.getContext("2d", { alpha: false });
-      if (!canvasContext) throw new Error("Sayfa yazdırma için hazırlanamadı.");
+      if (!canvasContext) throw new Error(t("Sayfa yazdırma için hazırlanamadı."));
       await page.render({ canvas, canvasContext, viewport, intent: "print" }).promise;
       const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.92));
-      if (!blob) throw new Error("Sayfa yazdırma için hazırlanamadı.");
+      if (!blob) throw new Error(t("Sayfa yazdırma için hazırlanamadı."));
       rendered.push({ width: size.width, height: size.height, blob });
       onProgress(index + 1, pages.length);
     }

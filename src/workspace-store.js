@@ -1,8 +1,9 @@
+import { t } from "./i18n.js";
 export const WORKSPACE_STORAGE_KEY = "pdf-viewer-workspaces-v1";
 export const MAX_WORKSPACES = 20; // per bag
 export const MAX_WORKSPACE_BAGS = 20;
 export const MAIN_BAG_ID = 0;
-const MAIN_BAG = Object.freeze({ id: MAIN_BAG_ID, name: "Ana çalışma çantası" });
+const MAIN_BAG = Object.freeze({ id: MAIN_BAG_ID, name: t("Ana çalışma çantası") });
 
 export function workspaceBags(state) {
   return [MAIN_BAG, ...(state.bags || [])];
@@ -128,23 +129,23 @@ function normalizeLinkedPages(value, workspaceId) {
 }
 
 export function parseLinkedPageSelection(input, pageCount) {
-  if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error("Kaynak PDF açılamıyor.");
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error(t("Kaynak PDF açılamıyor."));
   const raw = String(input || "").trim();
-  if (!raw || raw.length > 300) throw new Error("Sayfaları 1,3-5 şeklinde gir.");
+  if (!raw || raw.length > 300) throw new Error(t("Sayfaları 1,3-5 şeklinde gir."));
   const segments = raw.split(",").map((part) => part.trim());
-  if (segments.length > MAX_LINKED_PAGES) throw new Error("Çok fazla sayfa seçildi.");
+  if (segments.length > MAX_LINKED_PAGES) throw new Error(t("Çok fazla sayfa seçildi."));
   const pages = new Set();
   for (const part of segments) {
     const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part);
-    if (!match) throw new Error("Sayfa biçimi geçersiz. Örnek: 1,3-5");
+    if (!match) throw new Error(t("Sayfa biçimi geçersiz. Örnek: 1,3-5"));
     const from = Number(match[1]);
     const to = match[2] ? Number(match[2]) : from;
     if (!Number.isSafeInteger(from) || from < 1 || !Number.isSafeInteger(to)
-      || to < from || to > pageCount) throw new Error(`Sayfa aralığı 1-${pageCount} olmalı.`);
-    if (to - from + 1 > MAX_LINKED_PAGES) throw new Error("Bir seferde en fazla 100 sayfa seçebilirsin.");
+      || to < from || to > pageCount) throw new Error(t("Sayfa aralığı 1-{0} olmalı.", pageCount));
+    if (to - from + 1 > MAX_LINKED_PAGES) throw new Error(t("Bir seferde en fazla 100 sayfa seçebilirsin."));
     for (let page = from; page <= to; page++) {
       pages.add(page);
-      if (pages.size > MAX_LINKED_PAGES) throw new Error("Bir workspace en fazla 100 bağlantılı sayfa tutabilir.");
+      if (pages.size > MAX_LINKED_PAGES) throw new Error(t("Bir workspace en fazla 100 bağlantılı sayfa tutabilir."));
     }
   }
   return [...pages];

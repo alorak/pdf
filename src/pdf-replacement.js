@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { activeWorkspace, clearActiveWorkspace, setWorkspaceFile } from "./workspace-store.js";
 
 /**
@@ -24,10 +25,10 @@ export async function samePdfContent(a, b, blockSize = 1024 * 1024) {
 /** Create an immutable prospective state; do not clear bookmarks until commit. */
 export function replacementWorkspaceState(current, workspaceId, nextName) {
   if (current?.activeId !== workspaceId || !activeWorkspace(current)) {
-    throw new Error("Workspace değişti; PDF değiştirme işlemi iptal edildi.");
+    throw new Error(t("Workspace değişti; PDF değiştirme işlemi iptal edildi."));
   }
   const active = activeWorkspace(current);
-  if (active.mode === "pages") throw new Error("Sayfa workspace'ine PDF yüklenemez.");
+  if (active.mode === "pages") throw new Error(t("Sayfa workspace'ine PDF yüklenemez."));
   return setWorkspaceFile(clearActiveWorkspace(current), nextName);
 }
 
@@ -44,11 +45,11 @@ export function makePdfMetadataCommit(storage, storageKey, previousState, nextSt
   let written = false;
   return {
     commit() {
-      if (!isCurrent()) throw new Error("PDF değiştirme işlemi iptal edildi.");
+      if (!isCurrent()) throw new Error(t("PDF değiştirme işlemi iptal edildi."));
       const current = storage.getItem(storageKey);
       // Avoid clobbering changes from another tab or a newer workspace update.
       if (current !== previous && current !== expected) {
-        throw new Error("Workspace verisi başka bir sekmede değişti. PDF değiştirilmedi.");
+        throw new Error(t("Workspace verisi başka bir sekmede değişti. PDF değiştirilmedi."));
       }
       storage.setItem(storageKey, next);
       written = true;
@@ -57,7 +58,7 @@ export function makePdfMetadataCommit(storage, storageKey, previousState, nextSt
       if (!written) return;
       // Roll back only our own write; never overwrite a newer update.
       if (storage.getItem(storageKey) !== next) {
-        throw new Error("Workspace verisi eşzamanlı değişti; metadata otomatik geri alınamadı.");
+        throw new Error(t("Workspace verisi eşzamanlı değişti; metadata otomatik geri alınamadı."));
       }
       if (previous === null) storage.removeItem(storageKey);
       else storage.setItem(storageKey, previous);

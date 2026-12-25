@@ -4,6 +4,7 @@
  * and some make confirm() asynchronous, so `if (!confirm())` never cancels.
  * Anything except an explicit press of the confirm button counts as a cancel.
  */
+import { t } from "./i18n.js";
 const $ = (id) => document.getElementById(id);
 let settle = null;
 
@@ -11,7 +12,7 @@ export function isAskDialogOpen() {
   return Boolean($("askDialog")?.open);
 }
 
-function ask({ eyebrow = "ONAY", title, message = "", confirmLabel = "Devam et", danger = false, value = null, maxLength = 80, password = false }) {
+function ask({ eyebrow = t("ONAY"), title, message = "", confirmLabel = t("Devam et"), danger = false, value = null, maxLength = 80, password = false }) {
   const dialog = $("askDialog");
   if (dialog.open) return Promise.resolve(null);
   const isPrompt = value !== null;

@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { WORKSPACE_STORAGE_KEY, readWorkspaces, initialWorkspaces, workspaceBagDeletionPlan, removeWorkspaceBag } from "./workspace-store.js";
 import { openDatabase } from "./pdf-storage.js";
 
@@ -15,7 +16,7 @@ function transactionResult(db, stores, mode, action) {
     try { tx = db.transaction(stores, mode); } catch (error) { reject(error); return; }
     let result, failure;
     tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(failure || tx.error || new Error("Depolama işlemi iptal edildi"));
+    tx.onabort = () => reject(failure || tx.error || new Error(t("Depolama işlemi iptal edildi")));
     tx.onerror = () => { failure ||= tx.error; };
     try {
       action(tx, (value) => { result = value; }, (error) => { failure = error; tx.abort(); });
@@ -29,7 +30,7 @@ function transactionResult(db, stores, mode, action) {
 function assertRevision(value, expected) {
   const current = value?.revision ?? 0;
   if (expected !== current) {
-    const error = new Error("Workspace başka bir sekmede değişti. Yeni kayıt için sayfayı yenile.");
+    const error = new Error(t("Workspace başka bir sekmede değişti. Yeni kayıt için sayfayı yenile."));
     error.name = "WorkspaceConflictError";
     throw error;
   }
@@ -109,10 +110,10 @@ export async function deleteWorkspaceBagData(bagId, expectedRevision) {
     request.onsuccess = () => {
       try {
         const revision = assertRevision(request.result, expectedRevision) + 1;
-        if (!request.result) throw new Error("Çalışma çantası kaydı bulunamadı.");
+        if (!request.result) throw new Error(t("Çalışma çantası kaydı bulunamadı."));
         const live = readWorkspaces(JSON.stringify(request.result.value));
         const plan = workspaceBagDeletionPlan(live, bagId);
-        if (!plan) throw new Error("Ana çalışma çantası veya geçersiz çanta silinemez.");
+        if (!plan) throw new Error(t("Ana çalışma çantası veya geçersiz çanta silinemez."));
         const state = removeWorkspaceBag(live, bagId);
         const pdfs = tx.objectStore(PDFS);
         for (const id of plan.workspaceIds) pdfs.delete(id);
@@ -212,24 +213,24 @@ export async function createWorkspaceBackup(state, pdfRecords) {
   const manifest = { version: state.bags?.length ? 2 : 1, createdAt: new Date().toISOString(),
     state: readWorkspaces(JSON.stringify(state)), pdfs: entries };
   const bytes = encoder.encode(JSON.stringify(manifest));
-  if (bytes.length > MAX_MANIFEST) throw new Error("Yedek manifesti boyut sınırını aşıyor");
+  if (bytes.length > MAX_MANIFEST) throw new Error(t("Yedek manifesti boyut sınırını aşıyor"));
   return new Blob([encoder.encode(BACKUP_MAGIC), numberBytes(bytes.length), bytes, ...parts],
     { type: "application/octet-stream" });
 }
 
 export async function parseWorkspaceBackup(blob) {
-  if (!blob || blob.size < 12) throw new Error("Yedek dosyası eksik");
+  if (!blob || blob.size < 12) throw new Error(t("Yedek dosyası eksik"));
   const first = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
-  if (decoder.decode(first.slice(0, 8)) !== BACKUP_MAGIC) throw new Error("Geçersiz yedek biçimi");
+  if (decoder.decode(first.slice(0, 8)) !== BACKUP_MAGIC) throw new Error(t("Geçersiz yedek biçimi"));
   const manifestLength = new DataView(first.buffer).getUint32(8, true);
   if (!manifestLength || manifestLength > MAX_MANIFEST || 12 + manifestLength > blob.size) {
-    throw new Error("Yedek manifesti bozuk veya çok büyük");
+    throw new Error(t("Yedek manifesti bozuk veya çok büyük"));
   }
   let manifest;
   try { manifest = JSON.parse(decoder.decode(await blob.slice(12, 12 + manifestLength).arrayBuffer())); }
-  catch { throw new Error("Yedek manifesti okunamıyor"); }
+  catch { throw new Error(t("Yedek manifesti okunamıyor")); }
   if (![1, 2].includes(manifest.version) || !Array.isArray(manifest.pdfs) || !Array.isArray(manifest.state?.items)) {
-    throw new Error("Desteklenmeyen yedek sürümü");
+    throw new Error(t("Desteklenmeyen yedek sürümü"));
   }
   const ids = new Set();
   const records = [];
@@ -242,22 +243,22 @@ export async function parseWorkspaceBackup(blob) {
       !Number.isSafeInteger(entry.size) || entry.size < 0 ||
       !Number.isInteger(entry.crc32) || entry.crc32 < 0 || entry.crc32 > 0xFFFFFFFF ||
       !Number.isFinite(entry.lastModified) || entry.lastModified < 0) {
-      throw new Error("Yedek dosya listesi geçersiz");
+      throw new Error(t("Yedek dosya listesi geçersiz"));
     }
     ids.add(entry.id);
     const end = start + entry.offset + entry.size;
-    if (end > blob.size) throw new Error("Yedekte PDF eksik");
+    if (end > blob.size) throw new Error(t("Yedekte PDF eksik"));
     const data = blob.slice(start + entry.offset, end, entry.type || "application/pdf");
-    if (await checksumBlob(data) !== entry.crc32) throw new Error("Yedek PDF bütünlük kontrolü başarısız: " + entry.name);
+    if (await checksumBlob(data) !== entry.crc32) throw new Error(t("Yedek PDF bütünlük kontrolü başarısız: {0}", entry.name));
     records.push({ workspaceId: entry.id, name: entry.name, type: entry.type,
       lastModified: entry.lastModified, blob: data });
     nextOffset += entry.size;
   }
-  if (start + nextOffset !== blob.size) throw new Error("Yedekte beklenmeyen ek veri var");
+  if (start + nextOffset !== blob.size) throw new Error(t("Yedekte beklenmeyen ek veri var"));
   const state = readWorkspaces(JSON.stringify(manifest.state));
   if (state.items.length !== manifest.state.items.length ||
     (state.bags?.length || 0) !== (manifest.state.bags?.length || 0) ||
-    (manifest.version === 1 && state.bags?.length)) throw new Error("Yedekte geçersiz workspace veya çalışma çantası kayıtları var");
+    (manifest.version === 1 && state.bags?.length)) throw new Error(t("Yedekte geçersiz workspace veya çalışma çantası kayıtları var"));
   return { state, records, createdAt: manifest.createdAt };
 }
 
@@ -284,7 +285,7 @@ export async function restoreWorkspaceBackup(parsed, expectedRevision) {
 export async function deleteOrphanPdfSafe(expected) {
   if (!Number.isSafeInteger(expected?.workspaceId) || expected.workspaceId < 1 ||
     typeof expected.name !== "string" || !Number.isFinite(expected.size)) {
-    throw new Error("Geçersiz sahipsiz PDF kaydı");
+    throw new Error(t("Geçersiz sahipsiz PDF kaydı"));
   }
   const db = await openDatabase();
   return transactionResult(db, [META, PDFS], "readwrite", (tx, done, abort) => {
