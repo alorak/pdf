@@ -41,6 +41,7 @@ button, input, dialog { color: inherit; }
   background: var(--bg, #f6f8fc);
 }
 .topbar {
+  cursor: default;
   z-index: 3;
   position: relative;
   height: 54px;
@@ -62,7 +63,7 @@ button, input, dialog { color: inherit; }
 .brand { display: flex; align-items: center; flex: 0 0 auto; gap: 7px; margin-right: 4px; position: sticky; left: 0; z-index: 2; padding-right: 6px; background: var(--surface, #fff); }
 .menu-button { background: var(--surface-2, #f2f5fa); color: var(--text-2, #344862); }
 .menu-button svg { width: 20px; height: 20px; }
-.brand-title { font-size: 22px; letter-spacing: -1.3px; font-weight: 790; }
+.brand-title { user-select: none; font-size: 22px; letter-spacing: -1.3px; font-weight: 790; }
 .brand-dot { color: var(--accent-text, #466bee); }
 .topbar-page-title {
   display: inline-flex; align-items: center;
