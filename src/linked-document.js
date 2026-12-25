@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 export const LINKED_DOCUMENT_NAME = "@workspace-linked-pages";
 
 /** A minimal one-page PDF used for missing references; page positions remain stable. */
@@ -46,7 +47,7 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
     tasks.length = 0;
   };
   const ensureCurrent = () => {
-    if (disposed || isCancelled()) throw new Error("PDF sayfaları açma işlemi iptal edildi.");
+    if (disposed || isCancelled()) throw new Error(t("PDF sayfaları açma işlemi iptal edildi."));
   };
   const openFile = async (file) => {
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
@@ -102,12 +103,12 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
       }
     }
     ensureCurrent();
-    if (!mapping.length) throw new Error("Görüntülenecek PDF sayfası yok.");
+    if (!mapping.length) throw new Error(t("Görüntülenecek PDF sayfası yok."));
     return {
       numPages: mapping.length,
       getPage(index) {
         if (disposed || !Number.isSafeInteger(index) || index < 1 || index > mapping.length) {
-          return Promise.reject(new Error("Geçersiz sayfa."));
+          return Promise.reject(new Error(t("Geçersiz sayfa.")));
         }
         const { documentPdf, page } = mapping[index - 1];
         return documentPdf.getPage(page);
@@ -118,7 +119,7 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
         const index = mapping.findIndex(entry => entry.documentPdf === documentPdf && entry.page === page);
         return index < 0 ? null : index + 1;
       },
-      getMetadata: async () => ({ info: { Title: "Workspace sayfa derlemesi" }, metadata: null }),
+      getMetadata: async () => ({ info: { Title: t("Workspace sayfa derlemesi") }, metadata: null }),
       destroy,
       sources: mapping.map((entry) => entry.page),
       missing,

@@ -9,6 +9,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   use: {
+    locale: "tr-TR", // The specs name the Turkish texts.
     baseURL: "http://127.0.0.1:5173/pdf/",
     browserName: "chromium",
     headless: true,

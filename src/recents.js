@@ -1,3 +1,4 @@
+import { t } from "./i18n.js";
 import { workspaceDocumentName } from "./linked-document.js";
 
 export const RECENT_OPENS_KEY = "pdf.recentOpens";
@@ -31,7 +32,7 @@ export function recentBookmarks(state, limit = LIMIT) {
       if (note.fileName !== documentName || !Number.isSafeInteger(note.page) || note.page < 1) continue;
       found.push({
         workspaceId: workspace.id, documentName, page: note.page, savedAt: note.savedAt || 0,
-        title: workspace.fileName || `W${workspace.id} sayfa derlemesi`,
+        title: workspace.fileName || t("W{0} sayfa derlemesi", workspace.id),
         text: note.kind === "text" ? String(note.text || "").replace(/\s+/g, " ").trim() : "",
       });
     }

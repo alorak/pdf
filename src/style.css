@@ -23,6 +23,9 @@
   --shadow: rgb(0 0 0 / .45); --overlay: #12161fde; --toast: #35435c;
 }
 
+/* Until i18n.js has replaced the Turkish texts of index.html. */
+:root[data-translating] body { visibility: hidden; }
+
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 button, input { font: inherit; }
@@ -610,6 +613,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   background: var(--surface-2, #f8faff); padding: 10px; font-size: 12px; font-weight: 750; flex: 0 0 auto;
 }
 .create-workspace:hover:not(:disabled) { background: var(--accent-soft, #edf2ff); }
+#languageChoice { flex: 0 0 auto; width: 100%; margin: 0; font-size: 12px; }
 .theme-choice {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; flex: 0 0 auto;
   margin: 0; padding: 3px; border: 0; border-radius: 9px; background: var(--surface-3, #f0f3f9);
