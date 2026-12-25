@@ -27,7 +27,8 @@ function missingSourcePdf() {
  * A read-only virtual PDF document. Pages are resolved from the original
  * workspace PDFs; nothing is merged or copied into IndexedDB.
  */
-export async function openLinkedDocument({ references, workspaces, loadFile, pdfjs, base = null, isCancelled = () => false }) {
+export async function openLinkedDocument({ references, workspaces, loadFile, pdfjs, base = null, isCancelled = () => false,
+  loadPdf = (_file, data) => pdfjs.getDocument({ data, isEvalSupported: false }) }) {
   const tasks = [];
   let disposed = false;
   const mapping = [];
@@ -50,7 +51,7 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
   const openFile = async (file) => {
     const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
     ensureCurrent();
-    const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false });
+    const task = loadPdf(file, bytes);
     tasks.push(task);
     const documentPdf = await task.promise;
     ensureCurrent();
@@ -110,6 +111,12 @@ export async function openLinkedDocument({ references, workspaces, loadFile, pdf
         }
         const { documentPdf, page } = mapping[index - 1];
         return documentPdf.getPage(page);
+      },
+      /** The original document and page behind a page of this compilation. */
+      sourceOf: index => mapping[index - 1] || null,
+      findPage(documentPdf, page) {
+        const index = mapping.findIndex(entry => entry.documentPdf === documentPdf && entry.page === page);
+        return index < 0 ? null : index + 1;
       },
       getMetadata: async () => ({ info: { Title: "Workspace sayfa derlemesi" }, metadata: null }),
       destroy,

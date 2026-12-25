@@ -31,7 +31,10 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
-import { saveFile, connectHost, publishRecents } from "./platform.js";
+import { saveFile, connectHost, publishRecents, openExternalUrl, printPdf } from "./platform.js";
+import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
+import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
+import { parsePageRange, renderPagesForPrint, printInBrowser, printImagesAsPdf } from "./print-pages.js";
 import { RECENT_OPENS_KEY, readRecentOpens, recordRecentOpen, recentPdfs, recentBookmarks } from "./recents.js";
 import { initAskDialog, isAskDialogOpen, confirmAction, askText } from "./app-dialog.js";
 import "./style.css";
@@ -43,6 +46,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 const $ = (id) => document.getElementById(id);
 const ui = {
   app: $("app"), menu: $("menuButton"),
+  unlockPdf: $("unlockPdf"), printButton: $("printButton"), printContainer: $("printContainer"),
+  printDialog: $("printDialog"), printForm: $("printForm"), printOptions: $("printOptions"), printRange: $("printRange"),
+  printAllLabel: $("printAllLabel"), printCurrentLabel: $("printCurrentLabel"), printStatus: $("printStatus"),
+  printProgress: $("printProgress"), cancelPrint: $("cancelPrint"), confirmPrint: $("confirmPrint"),
   presentationButton: $("presentationButton"), presentationConfirm: $("presentationConfirm"),
   cancelPresentation: $("cancelPresentation"), confirmPresentation: $("confirmPresentation"),
   presentationMode: $("presentationMode"), presentationStage: $("presentationStage"),
@@ -181,6 +188,7 @@ let libraryBookmarkWorkspaceId = null;
 let libraryBookmarkPageIndex = 0;
 let libraryBookmarkPreviewSession = null;
 let libraryRequestId = 0;
+let lockedWorkspaceId = null; // Its PDF needs a password that was not entered.
 let libraryReturn = null; // Reader scroll offset while the library covers it.
 let linkedPickerSession = null;
 const LINKED_PICKER_PAGE_SIZE = 12;
@@ -345,6 +353,12 @@ function renderWorkspaceSidebar() {
     ui.emptyDescription.textContent = "Bilgisayarından PDF açabilir veya başka workspace'lerden sayfa seçebilirsin.";
     ui.emptyDropHint.hidden = false;
   }
+  const locked = active?.id === lockedWorkspaceId && Boolean(active.fileName);
+  ui.unlockPdf.hidden = !locked;
+  if (locked) {
+    ui.emptyHeading.textContent = "Bu PDF parola korumalı.";
+    ui.emptyDescription.textContent = `“${active.fileName}” ve yer imleri duruyor. Okumak için parolasını gir.`;
+  }
   const bagItems = workspacesInBag(workspaces);
   renderBagSelect(ui.sidebarBagSelect, activeWorkspaceBagId(workspaces));
   ui.workspaceCount.textContent = `${bagItems.length} / ${MAX_WORKSPACES}`;
@@ -424,7 +438,11 @@ function changeWorkspace(id) {
     void persistWorkspaces().catch(() => {});
   }
   closeLibrary();
-  if (id === workspaces.activeId) { closeSidebar(); return; }
+  if (id === workspaces.activeId) {
+    closeSidebar();
+    if (id === lockedWorkspaceId && ui.loading.hidden) void restoreWorkspacePdf(id);
+    return;
+  }
   cancelAllWork();
   workspaces = switchWorkspace(workspaces, id);
   persistWorkspaces();
@@ -485,6 +503,7 @@ async function openLinkedWorkspaceReader(baseFile = null) {
       workspaces: workspaces.items,
       loadFile: loadWorkspacePdf,
       pdfjs,
+      loadPdf: (file, data) => loadPdf(pdfjs, file, data, askPdfPassword),
       isCancelled: () => generation !== state.generation || workspaces.activeId !== workspaceId,
     });
     if (generation !== state.generation || workspaces.activeId !== workspaceId) {
@@ -699,6 +718,15 @@ async function flushPendingSaves() {
     void persistWorkspaces().catch(() => {});
   }
   await waitForWorkspaceSaves();
+}
+
+/** Asked for protected files only. The answer is kept in memory, never stored. */
+function askPdfPassword({ fileName, wrong }) {
+  return askText({
+    eyebrow: "PAROLA KORUMALI PDF", title: wrong ? "Parola yanlış, yeniden dene" : "PDF parolasını gir",
+    message: `“${fileName}” parolayla korunuyor. Parola kaydedilmez, yalnızca bu oturumda hatırlanır.`,
+    confirmLabel: "PDF'yi aç", password: true, maxLength: 256,
+  });
 }
 
 function openPdfForWorkspace(file, workspaceId) {
@@ -1163,6 +1191,7 @@ function setLoading(busy, label = "PDF açılıyor…") {
   ui.loading.hidden = !busy;
   ui.loadingText.textContent = label;
   ui.presentationButton.disabled = busy || !state.doc || !state.pageCount;
+  ui.printButton.disabled = ui.presentationButton.disabled;
 }
 
 function getDimensions(index) {
@@ -1432,6 +1461,7 @@ function syncPageFieldWidth() {
 function updateToolbar() {
   const hasDoc = Boolean(state.doc);
   ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
+  ui.printButton.disabled = ui.presentationButton.disabled;
   [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
@@ -1690,16 +1720,64 @@ function setOutlineVisible(visible) {
   ui.thumbOutline.setAttribute("aria-pressed", String(state.outlineOpen));
   if (state.outlineOpen) void renderPdfOutline();
 }
-async function resolveOutlinePage(dest) {
-  if (!state.doc) return null;
+/** Follow a link or outline entry; `documentPdf` differs from the open one in compilations. */
+async function openDestination(dest, documentPdf = state.doc) {
   const doc = state.doc;
-  const target = typeof dest === "string" ? await doc.getDestination?.(dest) : dest;
-  if (!Array.isArray(target) || !target[0]) return null;
-  const ref = target[0];
-  if (typeof ref === "number") return ref + 1;
-  if (typeof doc.getPageIndex !== "function") return null;
-  return (await doc.getPageIndex(ref)) + 1;
+  const generation = state.generation;
+  const target = await resolveDestination(documentPdf, dest);
+  if (generation !== state.generation || doc !== state.doc) return true;
+  const page = target && (doc.findPage ? doc.findPage(documentPdf, target.page) : target.page);
+  if (!page || page > state.pageCount) return false;
+  if (state.thumbnailMode === "bookmarks") setThumbnailMode("pages");
+  goToPage(page, false);
+  if (target.top === null || state.orientation !== "vertical") return true;
+  const viewport = (await doc.getPage(page)).getViewport({ scale: state.scale });
+  if (generation !== state.generation || state.current !== page) return true;
+  // Pages that fit on the screen are shown whole; taller ones start at the target.
+  if (viewport.height > ui.viewer.clientHeight) {
+    const [, y] = viewport.convertToViewportPoint(0, target.top);
+    ui.viewer.scrollTop += Math.max(0, Math.min(y, viewport.height) - 16);
+  }
+  return true;
 }
+
+async function followPdfLink(pageNumber, target) {
+  if (!state.doc) return;
+  if (target.action) {
+    const page = { NextPage: pageNumber + 1, PrevPage: pageNumber - 1, FirstPage: 1, LastPage: state.pageCount }[target.action];
+    goToPage(clampPage(page, state.pageCount), false);
+    return;
+  }
+  try {
+    const source = state.doc.sourceOf?.(pageNumber)?.documentPdf || state.doc;
+    if (!await openDestination(target.dest, source)) {
+      showToast(state.doc?.sourceOf ? "Bağlantının gittiği sayfa bu derlemede yok." : "Bağlantının gittiği sayfa bulunamadı.");
+    }
+  } catch (error) {
+    console.warn("PDF link destination unavailable:", error);
+    showToast("Bağlantı açılamadı.");
+  }
+}
+
+async function addPageLinks(index, page, surface, isCurrent) {
+  try {
+    const targets = linkTargets(await page.getAnnotations({ intent: "display" }), page.getViewport({ scale: 1 }));
+    if (!targets.length || !isCurrent()) return;
+    surface.querySelector(".linkLayer")?.remove();
+    surface.append(renderLinkLayer(targets, {
+      onOpenUrl: openExternalUrl && (url => {
+        openExternalUrl(url).catch(error => {
+          console.warn("Opening a web link failed:", error);
+          showToast("Bağlantı tarayıcıda açılamadı.");
+        });
+      }),
+      onFollow: target => void followPdfLink(index + 1, target),
+    }));
+  } catch (error) {
+    if (isCurrent()) console.warn("PDF links unavailable on page", index + 1, error);
+  }
+}
+
 async function renderPdfOutline() {
   const token = ++state.outlineGeneration;
   const doc = state.doc;
@@ -1724,14 +1802,8 @@ async function renderPdfOutline() {
       button.style.setProperty("--outline-depth", String(item.depth));
       if (!item.dest) button.disabled = true;
       else button.addEventListener("click", async () => {
-        const generation = state.generation;
         try {
-          const page = await resolveOutlinePage(item.dest);
-          if (generation !== state.generation || !state.doc) return;
-          if (page && page <= state.pageCount) {
-            if (state.thumbnailMode === "bookmarks") setThumbnailMode("pages");
-            goToPage(page, false);
-          } else showToast("Bu bölümün sayfası çözümlenemedi.");
+          if (!await openDestination(item.dest)) showToast("Bu bölümün sayfası çözümlenemedi.");
         } catch (error) {
           console.warn("PDF outline destination unavailable:", error);
           showToast("Bölüme geçilemedi.");
@@ -2322,6 +2394,8 @@ async function renderPage(index, generation, epoch) {
     state.rendered.set(index, epoch);
     releaseFarPageCanvases(index);
     refreshPageHighlights(index);
+    void addPageLinks(index, page, surface, () => generation === state.generation
+      && epoch === state.renderEpoch && canvas.parentElement === surface);
     // Render a text overlay only for nearby pages; the canvas remains visible.
     const overlay = document.createElement("div");
     overlay.className = "textLayer";
@@ -2466,15 +2540,13 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
   try {
     const data = new Uint8Array(await file.arrayBuffer());
     if (generation !== state.generation) return;
-    state.loadingTask = pdfjs.getDocument({ data, isEvalSupported: false, wasmUrl: import.meta.env.BASE_URL + "pdfjs-wasm/",
-      standardFontDataUrl: import.meta.env.BASE_URL + "pdfjs-standard-fonts/",
-      cMapUrl: import.meta.env.BASE_URL + "pdfjs-cmaps/", cMapPacked: true,
-      iccUrl: import.meta.env.BASE_URL + "pdfjs-iccs/" });
+    state.loadingTask = loadPdf(pdfjs, file, data, askPdfPassword);
     const doc = await state.loadingTask.promise;
     if (generation !== state.generation) {
       // cancelAllWork() already destroyed this document's loading task.
       return;
     }
+    lockedWorkspaceId = null;
     state.doc = doc;
     state.pageCount = doc.numPages;
     state.fileSize = data.byteLength;
@@ -2537,11 +2609,15 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
     ui.viewer.focus({ preventScroll: true });
   } catch (error) {
     if (generation !== state.generation) return;
-    console.error("PDF open failed:", error);
-    const message = error?.name === "PasswordException"
-      ? "Bu PDF parola korumalı. Parola giriş desteği henüz eklenmedi."
-      : "PDF açılamadı. Dosyanın geçerli ve okunabilir olduğundan emin ol.";
+    const locked = isPasswordError(error);
+    if (!locked) console.error("PDF open failed:", error);
+    const message = !locked ? "PDF açılamadı. Dosyanın geçerli ve okunabilir olduğundan emin ol."
+      : persistFile ? "Parola girilmedi; PDF açılmadı." : "PDF'yi okumak için parolasını girmen gerekiyor.";
     cancelAllWork();
+    if (locked && !persistFile) {
+      lockedWorkspaceId = workspaceId;
+      renderWorkspaceSidebar();
+    }
     showToast(message);
     setLoading(false);
     if (replaceWorkspace && workspaces.activeId === workspaceId) void restoreWorkspacePdf(workspaceId);
@@ -2658,10 +2734,7 @@ async function renderLinkedPickerCover(session, item) {
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!linkedPickerActive(session)) return;
-    task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, wasmUrl: import.meta.env.BASE_URL + "pdfjs-wasm/",
-      standardFontDataUrl: import.meta.env.BASE_URL + "pdfjs-standard-fonts/",
-      cMapUrl: import.meta.env.BASE_URL + "pdfjs-cmaps/", cMapPacked: true,
-      iccUrl: import.meta.env.BASE_URL + "pdfjs-iccs/" });
+    task = loadPdf(pdfjs, file, bytes);
     session.covers.add(task);
     const pdf = await task.promise;
     if (!linkedPickerActive(session)) return;
@@ -2690,7 +2763,7 @@ async function renderLinkedPickerCover(session, item) {
     page.cleanup();
   } catch (error) {
     if (linkedPickerActive(session)) {
-      item.paper.textContent = "Önizleme yok";
+      item.paper.textContent = isPasswordError(error) ? "Parola korumalı" : "Önizleme yok";
       console.warn("Linked PDF cover unavailable:", error);
     }
   } finally {
@@ -2738,10 +2811,7 @@ async function chooseLinkedPickerSource(session, sourceId) {
     session.file = file;
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!linkedPickerActive(session) || session.sourceEpoch !== epoch) return;
-    const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, wasmUrl: import.meta.env.BASE_URL + "pdfjs-wasm/",
-      standardFontDataUrl: import.meta.env.BASE_URL + "pdfjs-standard-fonts/",
-      cMapUrl: import.meta.env.BASE_URL + "pdfjs-cmaps/", cMapPacked: true,
-      iccUrl: import.meta.env.BASE_URL + "pdfjs-iccs/" });
+    const task = loadPdf(pdfjs, file, bytes, askPdfPassword);
     session.task = task;
     const doc = await task.promise;
     if (!linkedPickerActive(session) || session.sourceEpoch !== epoch) return;
@@ -2751,8 +2821,8 @@ async function chooseLinkedPickerSource(session, sourceId) {
     renderLinkedPickerPage(session, 0);
   } catch (error) {
     if (!linkedPickerActive(session) || session.sourceEpoch !== epoch) return;
-    pending.textContent = "PDF okunamadı. Başka bir kaynak seç.";
-    linkedPickerMessage(error?.message || "PDF açılamadı.");
+    pending.textContent = isPasswordError(error) ? "Parola girilmedi. Yeniden denemek için PDF'yi tekrar seç." : "PDF okunamadı. Başka bir kaynak seç.";
+    linkedPickerMessage(isPasswordError(error) ? "Bu PDF parola korumalı." : error?.message || "PDF açılamadı.");
     console.warn("Source PDF picker failed:", error);
   }
 }
@@ -3060,7 +3130,7 @@ function loadLibraryBookmarkDocument(session) {
       if (isLinkedOnlyWorkspace(workspace)) {
         const virtualDoc = await openLinkedDocument({
           references: workspace.linkedPages, workspaces: workspaces.items,
-          loadFile: loadWorkspacePdf, pdfjs,
+          loadFile: loadWorkspacePdf, pdfjs, loadPdf: (file, data) => loadPdf(pdfjs, file, data),
           isCancelled: () => session.cancelled || libraryBookmarkPreviewSession !== session,
         });
         session.loadingTask = virtualDoc;
@@ -3072,10 +3142,7 @@ function loadLibraryBookmarkDocument(session) {
       if (!file || file.name !== session.fileName) throw new Error("PDF bulunamadı");
       const data = new Uint8Array(await file.arrayBuffer());
       if (session.cancelled || libraryBookmarkPreviewSession !== session) return null;
-      const task = pdfjs.getDocument({ data, isEvalSupported: false, wasmUrl: import.meta.env.BASE_URL + "pdfjs-wasm/",
-      standardFontDataUrl: import.meta.env.BASE_URL + "pdfjs-standard-fonts/",
-      cMapUrl: import.meta.env.BASE_URL + "pdfjs-cmaps/", cMapPacked: true,
-      iccUrl: import.meta.env.BASE_URL + "pdfjs-iccs/" });
+      const task = loadPdf(pdfjs, file, data);
       session.loadingTask = task;
       return task.promise;
     })();
@@ -3141,7 +3208,7 @@ async function drawLibraryBookmarkPreviews(session, previews, epoch) {
     if (!current()) return;
     console.warn("Bookmark PDF preview failed:", error);
     for (const entry of previews) {
-      if (entry.frame.contains(entry.placeholder)) entry.placeholder.textContent = "PDF önizlemesi açılamadı";
+      if (entry.frame.contains(entry.placeholder)) entry.placeholder.textContent = isPasswordError(error) ? "Parola korumalı" : "PDF önizlemesi açılamadı";
     }
   }
 }
@@ -3384,10 +3451,7 @@ async function renderLibraryPreview({ record, canvas, placeholder }, requestId) 
     if (!file || !isCurrent() || file.name !== record.name || file.size !== record.size) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!isCurrent()) return;
-    loadingTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false, wasmUrl: import.meta.env.BASE_URL + "pdfjs-wasm/",
-      standardFontDataUrl: import.meta.env.BASE_URL + "pdfjs-standard-fonts/",
-      cMapUrl: import.meta.env.BASE_URL + "pdfjs-cmaps/", cMapPacked: true,
-      iccUrl: import.meta.env.BASE_URL + "pdfjs-iccs/" });
+    loadingTask = loadPdf(pdfjs, file, bytes);
     libraryPreviewTasks.add(loadingTask);
     const pdf = await loadingTask.promise;
     if (!isCurrent()) return;
@@ -3420,7 +3484,7 @@ async function renderLibraryPreview({ record, canvas, placeholder }, requestId) 
   } catch (error) {
     if (isCurrent()) {
       console.warn("Library preview failed:", error);
-      placeholder.querySelector(".message").textContent = "Önizleme yok";
+      placeholder.querySelector(".message").textContent = isPasswordError(error) ? "Parola korumalı" : "Önizleme yok";
     }
   } finally {
     if (loadingTask) {
@@ -4406,7 +4470,7 @@ ui.thumbList.addEventListener("pointercancel", finishTouchBookmarkDrag);
 // Drag the PDF with a mouse from blank areas; clicks on actual text still select it.
 ui.viewer.addEventListener("pointerdown", (event) => {
   if (!state.doc || event.pointerType !== "mouse" || event.button !== 0) return;
-  if (event.target instanceof Element && event.target.closest(".textLayer span, .highlight-remove")) return;
+  if (event.target instanceof Element && event.target.closest(".textLayer span, .highlight-remove, .pdf-link")) return;
   mousePan = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   ui.viewer.setPointerCapture(event.pointerId);
 });
@@ -4493,6 +4557,11 @@ document.addEventListener("keydown", (event) => {
     if (!ui.replaceDialog.open) askToOpen();
     return;
   }
+  if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "p" && state.doc && ui.libraryPage.hidden) {
+    event.preventDefault(); // The browser would print the toolbar and one screenful.
+    void startPrint();
+    return;
+  }
   if (event.key === "Escape") {
     hideSelectionMenu();
     if (ui.workspaceSidebar.classList.contains("is-open")) closeSidebar();
@@ -4516,6 +4585,119 @@ document.addEventListener("keydown", (event) => {
   else if (event.key === "Home") { event.preventDefault(); goToPage(1); }
   else if (event.key === "End") { event.preventDefault(); goToPage(state.pageCount); }
 });
+
+const canPrint = () => Boolean(state.doc && state.pageCount && ui.loading.hidden && ui.libraryPage.hidden && !presentation);
+let printJob = null;
+
+/** Owners can forbid printing; other PDF readers respect that as well. */
+async function printingAllowed(doc) {
+  const documents = doc.sourceOf
+    ? new Set(Array.from({ length: doc.numPages }, (_, index) => doc.sourceOf(index + 1).documentPdf)) : [doc];
+  for (const documentPdf of documents) {
+    const permissions = await documentPdf.getPermissions?.();
+    // Null means unrestricted; PDF.js returns the granted flags as a Set.
+    if (permissions && !new Set(permissions).has(pdfjs.PermissionFlag.PRINT)) return false;
+  }
+  return true;
+}
+
+/** The untouched PDF for native printing, or null when pages have to be rendered. */
+async function printableSource(workspace) {
+  if (workspace.fileName && !workspace.linkedPages?.length) {
+    const file = workspaceFiles.get(workspace.id) || await loadWorkspacePdf(workspace.id);
+    return file && { blob: file, name: workspace.fileName, password: rememberedPassword(file) };
+  }
+  if (!isLinkedOnlyWorkspace(workspace)) return null;
+  try {
+    const bytes = await exportLinkedPages({ workspace, workspaces: workspaces.items, loadFile: loadWorkspacePdf });
+    return { blob: new Blob([bytes], { type: "application/pdf" }), name: workspace.name, password: null };
+  } catch (error) {
+    console.warn("Compilation is printed from rendered pages:", error);
+    return null;
+  }
+}
+
+async function startPrint() {
+  if (!canPrint() || printJob || document.querySelector("dialog[open]")) return;
+  const doc = state.doc;
+  const job = printJob = { doc, cancelled: false };
+  try {
+    if (!await printingAllowed(doc)) {
+      showToast("Bu PDF'in sahibi yazdırmaya izin vermemiş.");
+      return;
+    }
+    if (printPdf) {
+      const source = await printableSource(activeWorkspace(workspaces));
+      if (doc !== state.doc) return;
+      if (source) {
+        await printPdf(source);
+        return;
+      }
+    }
+    if (doc === state.doc) await openPrintDialog(job);
+  } catch (error) {
+    console.warn("Printing failed:", error);
+    showToast("Yazdırılamadı: " + (error?.message || error));
+  } finally { printJob = null; }
+}
+
+/** Resolves once the pages were handed to the printer or the dialog was closed. */
+function openPrintDialog(job) {
+  const choose = value => { ui.printForm.elements.printPages.value = value; };
+  ui.printAllLabel.textContent = `Tümü (${state.pageCount} sayfa)`;
+  ui.printCurrentLabel.textContent = `Bu sayfa (${state.current})`;
+  ui.printRange.value = "";
+  ui.printStatus.textContent = "";
+  ui.printProgress.hidden = true;
+  ui.printOptions.disabled = false;
+  ui.confirmPrint.disabled = false;
+  // Hundreds of pages take a while to prepare, so do not suggest them by default.
+  choose(state.pageCount > 100 ? "current" : "all");
+  ui.printRange.onfocus = () => choose("range");
+  return new Promise((resolve, reject) => {
+    ui.printDialog.onclose = () => { job.cancelled = true; resolve(); };
+    ui.cancelPrint.onclick = () => ui.printDialog.close();
+    ui.printForm.onsubmit = async event => {
+      event.preventDefault();
+      const choice = ui.printForm.elements.printPages.value;
+      const pages = choice === "current" ? [state.current]
+        : parsePageRange(choice === "all" ? `1-${state.pageCount}` : ui.printRange.value, state.pageCount);
+      if (!pages) {
+        ui.printStatus.textContent = `1 ile ${state.pageCount} arasında sayfa yaz. Örnek: 1-5, 8`;
+        ui.printRange.focus();
+        return;
+      }
+      ui.printOptions.disabled = true;
+      ui.confirmPrint.disabled = true;
+      ui.printProgress.max = pages.length;
+      ui.printProgress.value = 0;
+      ui.printProgress.hidden = false;
+      try {
+        const rendered = await renderPagesForPrint({
+          doc: job.doc, pages, isCancelled: () => job.cancelled || job.doc !== state.doc,
+          onProgress(done, total) {
+            ui.printProgress.value = done;
+            ui.printStatus.textContent = `Hazırlanıyor: ${done}/${total} sayfa`;
+          },
+        });
+        if (!rendered) { ui.printDialog.close(); return; }
+        const workspace = activeWorkspace(workspaces);
+        ui.printDialog.onclose = null;
+        ui.printDialog.close();
+        if (printPdf) await printPdf({ blob: await printImagesAsPdf(rendered), name: workspace.fileName || workspace.name, password: null });
+        else await printInBrowser(rendered, ui.printContainer);
+        resolve();
+      } catch (error) {
+        ui.printDialog.onclose = null;
+        ui.printDialog.close();
+        reject(error);
+      }
+    };
+    ui.printDialog.showModal();
+  });
+}
+ui.printButton.addEventListener("click", () => void startPrint());
+ui.unlockPdf.addEventListener("click", () => void restoreWorkspacePdf(workspaces.activeId));
 
 function presentationIsCurrent(session, token = session.token) {
   return presentation === session && session.token === token
@@ -4783,6 +4965,8 @@ connectHost({
   fitPage: () => { if (state.doc && !presentation) applyFit("page"); },
   fitWidth: () => { if (state.doc && !presentation) applyFit("width"); },
   presentation: () => hostClick(ui.presentationButton),
+  print: () => void startPrint(),
+  notify: message => showToast(String(message)),
   backup: () => hostClick(ui.backupExport),
 });
 

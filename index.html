@@ -30,6 +30,9 @@
           <button id="pdfInfoButton" class="icon-button file-info-button" type="button" aria-label="PDF bilgileri" title="PDF bilgileri" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.2h.01" stroke-linecap="round"/></svg>
           </button>
+          <button id="printButton" class="icon-button file-info-button" type="button" aria-label="Yazdır" title="Yazdır" aria-haspopup="dialog" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke-linejoin="round"/></svg>
+          </button>
         </div>
 
         <div class="toolbar-spacer"></div>
@@ -151,6 +154,7 @@
               <h1 id="emptyHeading">PDF dosyanı aç,<br />okumaya başla.</h1>
               <p id="emptyDescription">Bilgisayarından bir PDF açabilir veya diğer çalışma alanlarından sayfalar seçebilirsin.</p>
               <div class="empty-actions">
+                <button id="unlockPdf" type="button" class="empty-open" hidden>Parolayı gir</button>
                 <button id="emptyOpenButton" type="button" class="empty-open">PDF aç <span aria-hidden="true">↗</span></button>
                 <button id="emptyAddPagesButton" type="button" class="empty-add-pages">+ Sayfa ekle</button>
               </div>
@@ -410,6 +414,27 @@
       </form>
     </dialog>
 
+    <dialog id="printDialog" class="settings-dialog replace-dialog" aria-labelledby="printDialogTitle">
+      <form id="printForm">
+        <div class="dialog-top">
+          <div><span class="eyebrow">YAZDIR</span><h2 id="printDialogTitle">Hangi sayfalar?</h2></div>
+        </div>
+        <fieldset id="printOptions" class="print-options">
+          <legend class="sr-only">Yazdırılacak sayfalar</legend>
+          <label><input type="radio" name="printPages" value="all"> <span id="printAllLabel">Tümü</span></label>
+          <label><input type="radio" name="printPages" value="current"> <span id="printCurrentLabel">Bu sayfa</span></label>
+          <label><input type="radio" name="printPages" value="range"> Aralık
+            <input id="printRange" type="text" inputmode="numeric" autocomplete="off" placeholder="1-5, 8" aria-label="Sayfa aralığı"></label>
+        </fieldset>
+        <p id="printStatus" role="status" aria-live="polite"></p>
+        <progress id="printProgress" class="print-progress" value="0" max="1" hidden></progress>
+        <div class="replace-actions">
+          <button id="cancelPrint" class="secondary-button" type="button">İptal</button>
+          <button id="confirmPrint" class="primary-button" type="submit">Yazdır</button>
+        </div>
+      </form>
+    </dialog>
+
     <div id="dropOverlay" class="drop-overlay" hidden><div><span class="drop-icon">↘</span><strong>PDF dosyanı bırak</strong><small>Belgen burada, cihazında açılacak</small></div></div>
     <div id="selectionMenu" class="selection-menu" role="menu" aria-label="Seçili metin işlemleri" hidden>
       <button id="copySelection" type="button" role="menuitem">Kopyala</button>
@@ -454,5 +479,6 @@
       <p id="presentationStatus" class="sr-only" role="status" aria-live="polite"></p>
     </section>
     <script type="module" src="/src/main.js"></script>
+    <div id="printContainer" aria-hidden="true"></div>
   </body>
 </html>

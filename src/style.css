@@ -417,6 +417,11 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .textLayer span[role="img"] { user-select: none; cursor: default; }
 .textLayer ::selection { background: rgb(60 114 238 / .28); color: transparent; }
 .textLayer br::selection { background: transparent; }
+/* Above the text layer: a link wins over selecting the text underneath it. */
+.linkLayer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.linkLayer .pdf-link { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 2px; }
+.linkLayer .pdf-link:hover { background: rgb(52 92 230 / .13); }
+.linkLayer .pdf-link:focus-visible { outline: 2px solid #345ce6; outline-offset: 1px; }
 .page-search-highlight-layer {
   position: absolute; inset: 0; z-index: 2; overflow: hidden;
   pointer-events: none;
@@ -587,7 +592,13 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .replace-dialog .dialog-top { margin-bottom: 12px; }
 .replace-dialog p { margin: 0 0 24px; color: #66768d; font-size: 13px; line-height: 1.65; }
 .replace-actions { display: flex; justify-content: flex-end; gap: 10px; }
-.ask-dialog-message { white-space: pre-line; }
+/* The page ignores the pointer until the first PDF is restored; its password prompt must not. */
+.settings-dialog { pointer-events: auto; }
+.ask-dialog-message { white-space: pre-line; overflow-wrap: anywhere; }
+.print-options { display: grid; gap: 12px; margin: 0 0 18px; padding: 0; border: 0; font-size: 13px; }
+.print-options label { display: flex; align-items: center; gap: 9px; }
+.print-options input[type=text] { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #b7c3d5; border-radius: 9px; font: inherit; background: #fff; }
+.print-progress { width: 100%; margin: 0 0 18px; }
 .ask-dialog-field { margin: 0 0 24px; }
 .ask-dialog-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #b7c3d5; border-radius: 9px; font: inherit; color: inherit; background: #fff; }
 .danger-button {
@@ -1108,4 +1119,14 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .presentation-button span { display: none; }
   .presentation-top { min-height: 36px; }
   .presentation-exit kbd { display: none; }
+}
+
+#printContainer { display: none; }
+@media print {
+  html, body { height: auto !important; margin: 0; background: #fff; }
+  body > :not(#printContainer) { display: none !important; }
+  #printContainer { display: block; }
+  .print-sheet { overflow: hidden; break-after: page; }
+  .print-sheet:last-child { break-after: auto; }
+  .print-sheet img { display: block; width: 100%; height: 100%; }
 }

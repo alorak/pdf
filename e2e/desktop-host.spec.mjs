@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createPdfFixture } from "../tests/helpers/pdf-fixtures.mjs";
+import { createLinkedPdf, lockedPdf } from "../tests/helpers/feature-fixtures.mjs";
 
 // Stand in for the desktop shell by replacing the same module it replaces.
 async function openWithHost(page) {
@@ -7,15 +9,21 @@ async function openWithHost(page) {
     contentType: "text/javascript",
     body: `export const saveFile = async (blob, name) => { window.saved = { name, size: blob.size }; return window.allowSave !== false; };
       export const connectHost = actions => { window.host = actions; };
-      export const publishRecents = recents => { window.recents = recents; };`,
+      export const publishRecents = recents => { window.recents = recents; };
+      export const openExternalUrl = async url => { window.openedUrl = url; };
+      export const printPdf = async ({ blob, name, password }) => {
+        window.printed = { name, password, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
+      };`,
   }));
   await page.goto("");
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
 }
-const openExternal = (page, name, pages) => page.evaluate(async ([fileName, base64]) => {
+const openBytes = (page, name, buffer) => page.evaluate(async ([fileName, base64]) => {
   const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
   await window.host.openExternalPdf(new File([bytes], fileName, { type: "application/pdf" }));
-}, [name, Buffer.from(createPdfFixture(pages, { prefix: name.replace(/\W/g, " ").toUpperCase() })).toString("base64")]);
+}, [name, Buffer.from(buffer).toString("base64")]);
+const openExternal = (page, name, pages) =>
+  openBytes(page, name, createPdfFixture(pages, { prefix: name.replace(/\W/g, " ").toUpperCase() }));
 const label = page => page.locator("#activeWorkspaceLabel");
 
 test("a PDF opened by the system never replaces an existing one", async ({ page }) => {
@@ -63,4 +71,61 @@ test("a cancelled save is not reported as a finished backup", async ({ page }) =
   await openWithHost(page);
   await page.evaluate(() => { window.allowSave = false; window.host.backup(); });
   await expect(page.locator("#backupStatus")).toHaveText("Yedekleme iptal edildi.");
+});
+
+test("the shell opens web links and prints the original file with its password", async ({ page }) => {
+  await openWithHost(page);
+  await openBytes(page, "links.pdf", createLinkedPdf());
+  await page.locator(".pdf-link").first().click();
+  expect(await page.evaluate(() => window.openedUrl)).toBe("https://example.com/makale?id=1");
+  expect(page.context().pages()).toHaveLength(1);
+
+  const opening = openBytes(page, "locked.pdf", lockedPdf());
+  await page.locator("#askDialogInput").fill("gizli-parola");
+  await page.keyboard.press("Enter");
+  await opening;
+  await expect(page.locator("#pageTotal")).toHaveText("2");
+  await page.evaluate(() => window.host.print());
+  await expect.poll(() => page.evaluate(() => window.printed?.name)).toBe("locked.pdf");
+  const printed = await page.evaluate(() => window.printed);
+  expect(printed.password).toBe("gizli-parola");
+  expect(Buffer.from(printed.bytes).equals(lockedPdf())).toBe(true);
+});
+
+test("a compilation with a protected source prints from rendered pages and maps its links", async ({ page }) => {
+  await openWithHost(page);
+  await openBytes(page, "links.pdf", createLinkedPdf());
+  await expect(page.locator("#pageTotal")).toHaveText("3");
+  const opening = openBytes(page, "locked.pdf", lockedPdf());
+  await page.locator("#askDialogInput").fill("gizli-parola");
+  await page.keyboard.press("Enter");
+  await opening;
+  await expect(page.locator("#pageTotal")).toHaveText("2");
+  // Workspace 3 holds page 1 and 3 of links.pdf and page 2 of locked.pdf.
+  await page.evaluate(async () => {
+    const store = await import("/pdf/src/workspace-store.js");
+    const { readWorkspaceData, saveWorkspaceData } = await import("/pdf/src/workspace-data.js");
+    const { loadWorkspacePdf } = await import("/pdf/src/pdf-storage.js");
+    const data = await readWorkspaceData();
+    let state = store.addWorkspace(data.state);
+    for (const [id, pages] of [[1, [1, 3]], [2, [2]]]) {
+      const file = await loadWorkspacePdf(id);
+      state = store.addLinkedWorkspacePages(state, { sourceWorkspaceId: id, sourceFileName: file.name,
+        sourceSize: file.size, sourceLastModified: file.lastModified, pages });
+    }
+    await saveWorkspaceData(state, data.revision);
+  });
+  await page.reload();
+  await page.locator("#askDialogInput").fill("gizli-parola");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#pageTotal")).toHaveText("3");
+  await page.getByTitle("Belgedeki yerine git").first().click(); // page 3 of the source is page 2 here
+  await expect(page.locator("#pageInput")).toHaveValue("2");
+
+  await page.evaluate(() => window.host.print());
+  await page.locator("#confirmPrint").click();
+  await expect.poll(() => page.evaluate(() => Boolean(window.printed))).toBe(true);
+  const bytes = await page.evaluate(() => window.printed.bytes);
+  const paper = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  expect(paper.numPages).toBe(3);
 });

@@ -40,6 +40,9 @@ export async function exportLinkedPages({
           updateMetadata: false,
         });
       } catch (error) {
+        if (/encrypted/i.test(error.message)) {
+          throw new Error(`W${ref.sourceWorkspaceId} kaynağı parola korumalı; sayfaları yeni bir PDF'e kopyalanamaz.`);
+        }
         throw new Error(`W${ref.sourceWorkspaceId} kaynağı PDF olarak dışa aktarılamadı: ${error.message}`);
       }
       ensureCurrent();

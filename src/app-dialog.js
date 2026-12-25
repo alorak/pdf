@@ -11,7 +11,7 @@ export function isAskDialogOpen() {
   return Boolean($("askDialog")?.open);
 }
 
-function ask({ eyebrow = "ONAY", title, message = "", confirmLabel = "Devam et", danger = false, value = null, maxLength = 80 }) {
+function ask({ eyebrow = "ONAY", title, message = "", confirmLabel = "Devam et", danger = false, value = null, maxLength = 80, password = false }) {
   const dialog = $("askDialog");
   if (dialog.open) return Promise.resolve(null);
   const isPrompt = value !== null;
@@ -24,13 +24,18 @@ function ask({ eyebrow = "ONAY", title, message = "", confirmLabel = "Devam et",
   $("askDialogMessage").hidden = !message;
   field.hidden = !isPrompt;
   input.disabled = !isPrompt;
+  input.type = password ? "password" : "text";
   input.maxLength = maxLength;
   input.value = value ?? "";
   confirm.textContent = confirmLabel;
   confirm.className = danger ? "danger-button" : "primary-button";
   dialog.returnValue = "";
   return new Promise((resolve) => {
-    settle = () => resolve(dialog.returnValue === "confirm" ? (isPrompt ? input.value : true) : null);
+    settle = () => {
+      const answer = dialog.returnValue === "confirm" ? (isPrompt ? input.value : true) : null;
+      input.value = ""; // Never leave a password behind in the page.
+      resolve(answer);
+    };
     dialog.showModal();
     if (isPrompt) input.select();
     else $("askDialogCancel").focus();
