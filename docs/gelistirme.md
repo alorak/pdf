@@ -5,7 +5,7 @@
 - Bütün kayıtlar IndexedDB'deki `pdf-viewer-workspace-files-v1` veritabanındadır (sürüm 2). `pdfs` deposu PDF'leri `workspaceId` ile, `workspace-metadata` deposu workspace, çanta, yer imi, vurgu ve okuma konumlarını tutar.
 - PDF ekleme, değiştirme, silme ve yedekten dönme iki depoyu **tek transaction** içinde yazar; hata olursa eski kayıtlar kalır.
 - Her metadata yazımı revizyon numarasını denetler. Başka bir sekme veriyi değiştirdiyse yazım reddedilir ve sayfanın yenilenmesi gerekir.
-- Eski sürümlerin `pdf-viewer-workspaces-v1` localStorage kaydı ilk açılışta IndexedDB'ye aktarılır, eski kopya silinmez. localStorage'a bugün yalnızca son açılanlar listesi yazılır.
+- Eski sürümlerin `pdf-viewer-workspaces-v1` localStorage kaydı ilk açılışta IndexedDB'ye aktarılır, eski kopya silinmez. localStorage'a bugün yalnızca son açılanlar listesi ve tema seçimi yazılır.
 - Aynı PDF yeniden seçilirse içerik byte byte karşılaştırılır; dosya aynıysa yer imleri ve vurgular korunur.
 - Başka PDF'lerden sayfa içeren workspace (`mode: "pages"`) PDF'yi kopyalamaz, `linkedPages` içinde yalnızca kaynağı ve sayfa numarasını saklar. Kaynak silinir veya değişirse o sayfanın yerinde uyarı görünür, sıra ve yer imleri kaymaz.
 - **PDF dışa aktar** sayfaları `pdf-lib` ile kopyalar; metin ve vektör içerik korunur. Kaynağın form, içindekiler ve belge bilgilerinin tamamının taşınması garanti değildir.
@@ -24,6 +24,10 @@
 ## Masaüstü uygulaması
 
 [alorak/alpdf](https://github.com/alorak/alpdf) bu repoyu alt modül olarak kullanır ve derlemede `src/platform.js` yerine kendi köprüsünü koyar. Kaydetme, yazdırma, dış bağlantı ve son açılanlar gibi sisteme bağlı işler bu modülden geçmelidir.
+
+## Tema
+
+Renkler `style.css` içinde `var(--surface, #fff)` biçiminde yazılır: açık tema ikinci değeri kullanır, koyu tema değişkeni `:root[data-theme="dark"]` altında tanımlar. Yeni bir renk eklerken uygun değişkeni kullan. PDF sayfaları iki temada da kendi renkleriyle görünür. Seçim, ilk çizimden önce çalışması gereken `public/theme.js` içindedir.
 
 ## Tarayıcı testleri
 

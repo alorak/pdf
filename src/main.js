@@ -3,6 +3,7 @@ import { installMapUpsertPolyfills } from "./pdfjs-compat.js";
 // the modern one cannot open any PDF in Safari 18.1 or Chrome 127 and older.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.min.mjs";
 import workerUrl from "./pdf-worker-bootstrap.mjs?worker&url";
+import { enhanceSelect } from "./select.js";
 import { clampPage, clampScale, chooseDeviceScale, fitScale, MIN_SCALE, MAX_SCALE } from "./viewer-math.js";
 import {
   WORKSPACE_STORAGE_KEY, MAX_WORKSPACES, MAX_SAVED_TEXTS,
@@ -31,7 +32,7 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
-import { saveFile, connectHost, publishRecents, openExternalUrl, printPdf } from "./platform.js";
+import { saveFile, connectHost, publishRecents, publishTheme, openExternalUrl, printPdf } from "./platform.js";
 import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
 import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
 import { parsePageRange, renderPagesForPrint, printInBrowser, printImagesAsPdf } from "./print-pages.js";
@@ -124,6 +125,7 @@ const ui = {
   prev: $("prevPage"), next: $("nextPage"),
   pageInput: $("pageInput"), pageTotal: $("pageTotal"), zoomOut: $("zoomOut"),
   zoomIn: $("zoomIn"), zoomRange: $("zoomRange"), zoomInput: $("zoomInput"),
+  customZoom: $("customZoom"), customZoomInput: $("customZoomInput"),
   fitTrigger: $("fitMenuButton"), fitMenu: $("fitMenu"),
   fitButtons: [...document.querySelectorAll("[data-fit]")],
   direction: $("directionButton"), directionMenu: $("directionMenu"),
@@ -301,14 +303,17 @@ function workspaceDisplayName(item) {
   return `W${item.id}`;
 }
 
+function bagOption(bag) {
+  const option = document.createElement("option");
+  option.value = String(bag.id);
+  option.dataset.name = bag.name;
+  option.dataset.detail = `${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES}`;
+  option.textContent = `${bag.name} (${option.dataset.detail})`;
+  return option;
+}
+
 function renderBagSelect(select, selectedId) {
-  const options = workspaceBags(workspaces).map(bag => {
-    const option = document.createElement("option");
-    option.value = String(bag.id);
-    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
-    return option;
-  });
-  select.replaceChildren(...options);
+  select.replaceChildren(...workspaceBags(workspaces).map(bagOption));
   select.value = String(selectedId);
 }
 
@@ -1154,7 +1159,8 @@ async function showPdfInfo() {
   const workspace = activeWorkspace(workspaces);
   const basic = [
     ["Sayfa sayısı", new Intl.NumberFormat("tr-TR").format(state.pageCount)],
-    ["Dosya boyutu", formatPdfFileSize(state.fileSize)],
+    // A workspace made only of linked pages has no file of its own.
+    ["Dosya boyutu", state.fileSize ? formatPdfFileSize(state.fileSize) : ""],
   ];
   ui.pdfInfoFileName.textContent = workspace.fileName;
   renderPdfInfoDetails([...basic, ["Metadata", "Okunuyor…"]]);
@@ -1462,7 +1468,7 @@ function updateToolbar() {
   const hasDoc = Boolean(state.doc);
   ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
   ui.printButton.disabled = ui.presentationButton.disabled;
-  [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
+  [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput, ui.customZoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
   ui.prev.disabled = !hasDoc || shownIndex <= 0;
@@ -1476,6 +1482,8 @@ function updateToolbar() {
   syncPageFieldWidth();
   ui.pageTotal.textContent = String(state.pageCount);
   ui.zoomInput.value = String(Math.round(state.scale * 100));
+  ui.customZoomInput.value = ui.zoomInput.value;
+  ui.customZoom.classList.toggle("is-selected", hasDoc && state.fit === "custom");
   ui.zoomRange.value = String(Math.round(state.scale * 100));
   const fitLabels = { width: "Genişliğe sığdır", height: "Yüksekliğe sığdır", page: "Tamamını sığdır", custom: "Özel yakınlaştırma" };
   ui.fitTrigger.title = `Sığdırma: ${fitLabels[state.fit] || fitLabels.custom}`;
@@ -1707,7 +1715,7 @@ function toggleViewMenu(trigger, panel) {
   const bounds = trigger.getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - panel.offsetWidth - 8))}px`;
   panel.style.top = `${bounds.bottom + 7}px`;
-  (panel.querySelector('[aria-pressed="true"]') || panel.querySelector("button"))?.focus({ preventScroll: true });
+  (panel.querySelector('.is-selected input, [aria-pressed="true"]') || panel.querySelector("button"))?.focus({ preventScroll: true });
 }
 
 function setOutlineVisible(visible) {
@@ -2549,7 +2557,8 @@ async function openPDF(file, { replaceWorkspace = false, persistFile = true } = 
     lockedWorkspaceId = null;
     state.doc = doc;
     state.pageCount = doc.numPages;
-    state.fileSize = data.byteLength;
+    // PDF.js takes over the memory behind data, which leaves its length at zero.
+    state.fileSize = file.size;
     const first = await doc.getPage(1);
     if (generation !== state.generation) return;
     const rect = first.getViewport({ scale: 1 });
@@ -3983,12 +3992,7 @@ function askMoveWorkspaceToBag(id) {
   pendingMoveWorkspaceId = id;
   ui.moveWorkspaceBagSummary.textContent = `W${id} · ${item.fileName || "Boş workspace / sayfa derlemesi"}`;
   const targets = availableTargetBags(item);
-  ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bag => {
-    const option = document.createElement("option");
-    option.value = String(bag.id);
-    option.textContent = `${bag.name} (${workspacesInBag(workspaces, bag.id).length}/${MAX_WORKSPACES})`;
-    return option;
-  }));
+  ui.moveWorkspaceBagTarget.replaceChildren(...targets.map(bagOption));
   ui.moveWorkspaceBagTarget.disabled = !targets.length;
   ui.confirmMoveWorkspaceBag.disabled = !targets.length;
   ui.moveWorkspaceBagError.textContent = targets.length ? "" : "Taşımak için boş yeri olan başka bir çalışma çantası gerekli.";
@@ -4108,6 +4112,7 @@ ui.deleteWorkspaceBagAcknowledged.addEventListener("change", () => {
 ui.confirmDeleteWorkspaceBag.addEventListener("click", () => void confirmDeleteWorkspaceBag());
 ui.deleteWorkspaceBagDialog.addEventListener("cancel", event => { if (bagMutationBusy) event.preventDefault(); });
 ui.deleteWorkspaceBagDialog.addEventListener("close", () => { pendingDeleteBagId = null; });
+for (const select of [ui.libraryBagSelect, ui.sidebarBagSelect, ui.moveWorkspaceBagTarget]) enhanceSelect(select);
 ui.libraryBagSelect.addEventListener("change", () => {
   libraryBagId = Number(ui.libraryBagSelect.value);
   void refreshLibrary();
@@ -4248,6 +4253,10 @@ document.addEventListener("pointerdown", (event) => {
 ui.prev.addEventListener("click", () => goToPage(stepVisiblePage(-1)));
 ui.next.addEventListener("click", () => goToPage(stepVisiblePage(1)));
 ui.pageInput.addEventListener("input", syncPageFieldWidth);
+// A new number replaces the old one, however the field was entered.
+for (const input of [ui.pageInput, ui.zoomInput, ui.customZoomInput]) {
+  for (const type of ["focus", "click"]) input.addEventListener(type, () => input.select());
+}
 ui.pageInput.addEventListener("change", () => goToPage(ui.pageInput.value));
 ui.pageInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") { goToPage(ui.pageInput.value); ui.pageInput.blur(); }
@@ -4258,6 +4267,16 @@ ui.zoomRange.addEventListener("input", () => setScale(Number(ui.zoomRange.value)
 ui.zoomInput.addEventListener("change", () => setScale(Number(ui.zoomInput.value) / 100));
 ui.zoomInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") { setScale(Number(ui.zoomInput.value) / 100); ui.zoomInput.blur(); }
+});
+const applyCustomZoom = () => {
+  const percent = Number(ui.customZoomInput.value);
+  if (percent > 0) setScale(percent / 100);
+  updateToolbar(); // An empty or out of range number shows the real one again.
+};
+ui.customZoomInput.addEventListener("change", applyCustomZoom);
+ui.customZoomInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); applyCustomZoom(); closeViewMenu(true); }
+  if (event.key === "Escape") updateToolbar(); // Leaving the field must not apply a half-typed number.
 });
 const viewMenus = [
   [ui.fitTrigger, ui.fitMenu],
@@ -4969,6 +4988,15 @@ connectHost({
   notify: message => showToast(String(message)),
   backup: () => hostClick(ui.backupExport),
 });
+
+for (const input of document.querySelectorAll('#themeChoice input')) {
+  input.checked = input.value === window.pdfTheme.choice;
+  input.addEventListener("change", () => {
+    window.pdfTheme.set(input.value);
+    publishTheme(window.pdfTheme.choice);
+  });
+}
+publishTheme(window.pdfTheme.choice);
 
 document.body.style.pointerEvents = "none";
 const persistenceInitialized = initializePersistence();
