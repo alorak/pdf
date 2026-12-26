@@ -169,3 +169,47 @@ test("a reload does not leave empty steps for Back", async ({ page }) => {
   await page.goBack();
   await expect(page).toHaveURL("about:blank");
 });
+
+test("two fingers zoom for as long as they move", async ({ page }) => {
+  await page.goto("");
+  await openPdf(page, 5);
+  const paper = page.locator("#viewer canvas").first();
+  await expect(paper).toBeVisible();
+  const before = (await paper.boundingBox()).width;
+  // Real touches: they stay with the element they began on, which zooming replaces.
+  const client = await page.context().newCDPSession(page);
+  const touch = (type, spread) => client.send("Input.dispatchTouchEvent", {
+    type, touchPoints: spread ? [{ x: 195 - spread, y: 350, id: 0 }, { x: 195 + spread, y: 350, id: 1 }] : [],
+  });
+  const pinch = async (from, to) => {
+    await touch("touchStart", from);
+    for (let step = 1; step <= 10; step++) await touch("touchMove", from + (to - from) * step / 10);
+    await touch("touchEnd");
+  };
+  await pinch(50, 100);
+  await expect.poll(async () => (await paper.boundingBox()).width / before).toBeGreaterThan(1.7);
+  const large = (await paper.boundingBox()).width;
+  await pinch(120, 60);
+  await expect.poll(async () => (await paper.boundingBox()).width / large).toBeLessThan(0.65);
+});
+
+test("a selection changed by its handles can still be saved", async ({ page }) => {
+  await page.goto("");
+  await openPdf(page, 3);
+  const text = page.locator('.page-shell[data-index="0"] .textLayer span').filter({ hasText: /\S/ }).first();
+  await text.waitFor({ state: "attached" });
+  const select = (length) => text.evaluate((span, length) => {
+    const node = document.createTreeWalker(span, NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().setBaseAndExtent(node, 0, node, Math.min(length, node.length));
+    return getSelection().getRangeAt(0).getBoundingClientRect().width;
+  }, length);
+  await select(3);
+  await expect(page.locator("#saveSelection")).toBeVisible();
+  const chosen = await select(8);
+  await page.waitForTimeout(500);
+  expect(await text.evaluate((span) => span.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true })))).toBe(false);
+  await page.locator("#saveSelection").tap();
+  await expect(page.locator("#selectionMenu")).toBeHidden();
+  const mark = await page.locator('.page-shell[data-index="0"] .page-highlight').first().boundingBox();
+  expect(Math.abs(mark.width - chosen)).toBeLessThan(6);
+});
