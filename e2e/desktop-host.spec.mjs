@@ -98,7 +98,10 @@ test("the shell opens web links and prints the original file with its password",
   await openWithHost(page);
   await openBytes(page, "links.pdf", createLinkedPdf());
   await page.locator(".pdf-link").first().click();
-  expect(await page.evaluate(() => window.openedUrl)).toBe("https://example.com/makale?id=1");
+  await expect(page.locator("#askDialogMessage")).toHaveText("https://example.com/makale?id=1");
+  expect(await page.evaluate(() => window.openedUrl)).toBeUndefined();
+  await page.locator("#askDialogConfirm").click();
+  await expect.poll(() => page.evaluate(() => window.openedUrl)).toBe("https://example.com/makale?id=1");
   expect(page.context().pages()).toHaveLength(1);
 
   const opening = openBytes(page, "locked.pdf", lockedPdf());

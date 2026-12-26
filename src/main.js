@@ -1852,18 +1852,28 @@ async function followPdfLink(pageNumber, target) {
   }
 }
 
+/** A link in a PDF can lead anywhere, so its whole address is shown before it opens. */
+async function openWebLink(url) {
+  const confirmed = await confirmAction({
+    eyebrow: t("BAĞLANTI"), title: t("Bu bağlantı açılsın mı?"), message: url, confirmLabel: t("Bağlantıyı aç"),
+  });
+  if (!confirmed) return;
+  try {
+    if (openExternalUrl) await openExternalUrl(url);
+    else window.open(url, "_blank", "noopener,noreferrer");
+  } catch (error) {
+    console.warn("Opening a web link failed:", error);
+    showToast(t("Bağlantı tarayıcıda açılamadı."));
+  }
+}
+
 async function addPageLinks(index, page, surface, isCurrent) {
   try {
     const targets = linkTargets(await page.getAnnotations({ intent: "display" }), page.getViewport({ scale: 1 }));
     if (!targets.length || !isCurrent()) return;
     surface.querySelector(".linkLayer")?.remove();
     surface.append(renderLinkLayer(targets, {
-      onOpenUrl: openExternalUrl && (url => {
-        openExternalUrl(url).catch(error => {
-          console.warn("Opening a web link failed:", error);
-          showToast(t("Bağlantı tarayıcıda açılamadı."));
-        });
-      }),
+      onOpenUrl: url => void openWebLink(url),
       onFollow: target => void followPdfLink(index + 1, target),
     }));
   } catch (error) {

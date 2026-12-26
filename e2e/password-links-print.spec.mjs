@@ -72,8 +72,16 @@ test("web links open safely and internal links jump to their place", async ({ pa
   const web = links.first();
   await expect(web).toHaveAttribute("rel", /noopener/);
   await expect(web).toHaveAttribute("title", "https://example.com/makale?id=1");
+  // The whole address is shown first; nothing opens without the confirm button.
+  await web.click();
+  await expect(page.locator("#askDialog")).toBeVisible();
+  await expect(page.locator("#askDialogMessage")).toHaveText("https://example.com/makale?id=1");
+  await page.locator("#askDialogCancel").click();
+  await expect(page.locator("#askDialog")).toBeHidden();
+  expect(page.context().pages()).toHaveLength(1);
   const popup = page.waitForEvent("popup");
   await web.click();
+  await page.locator("#askDialogConfirm").click();
   await (await popup).waitForURL("https://example.com/makale?id=1");
 
   await page.locator("#fitMenuButton").click();
