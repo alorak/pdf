@@ -2053,7 +2053,7 @@ function cancelAllWork() {
   ui.searchResults.replaceChildren();
   ui.searchStatus.textContent = t("Aramak için yazın.");
   mousePan = null;
-  touchPinch = null;
+  endPinch();
   trackpadGestureScale = null;
   ui.viewer.classList.remove("is-dragging");
   state.generation++;
@@ -4619,30 +4619,41 @@ ui.viewer.addEventListener("pointerup", stopMousePan);
 ui.viewer.addEventListener("pointercancel", stopMousePan);
 
 // Native one-finger touch scrolling is preserved; two fingers pinch the PDF itself.
-ui.viewer.addEventListener("touchstart", (event) => {
-  if (!state.doc || event.touches.length !== 2) return;
-  event.preventDefault();
-  const position = touchDistanceAndCenter(event.touches);
-  touchPinch = { distance: position.distance, scale: state.scale, x: position.x, y: position.y };
-}, { passive: false });
-ui.viewer.addEventListener("touchmove", (event) => {
-  if (!state.doc || event.touches.length !== 2) return;
-  event.preventDefault();
-  const position = touchDistanceAndCenter(event.touches);
-  if (!touchPinch) {
-    touchPinch = { distance: position.distance, scale: state.scale, x: position.x, y: position.y };
-    return;
+// Zooming redraws the pages, and touches keep reporting to the element they began
+// on, even after it was removed. So listen there: the viewer would hear no more.
+function startPinch(touches) {
+  endPinch();
+  const { distance, x, y } = touchDistanceAndCenter(touches);
+  touchPinch = { distance, scale: state.scale, x, y, targets: new Set([...touches].map((touch) => touch.target)) };
+  for (const target of touchPinch.targets) {
+    target.addEventListener("touchmove", movePinch, { passive: false });
+    target.addEventListener("touchend", endPinch);
+    target.addEventListener("touchcancel", endPinch);
   }
+}
+function endPinch() {
+  for (const target of touchPinch?.targets ?? []) {
+    target.removeEventListener("touchmove", movePinch);
+    target.removeEventListener("touchend", endPinch);
+    target.removeEventListener("touchcancel", endPinch);
+  }
+  touchPinch = null;
+}
+function movePinch(event) {
+  if (!touchPinch || !state.doc || event.touches.length !== 2) return;
+  event.preventDefault();
+  const position = touchDistanceAndCenter(event.touches);
   ui.viewer.scrollLeft -= position.x - touchPinch.x;
   ui.viewer.scrollTop -= position.y - touchPinch.y;
   zoomAtPoint(touchPinch.scale * position.distance / touchPinch.distance, position.x, position.y);
   touchPinch.x = position.x;
   touchPinch.y = position.y;
+}
+ui.viewer.addEventListener("touchstart", (event) => {
+  if (!state.doc || event.touches.length !== 2) { endPinch(); return; }
+  event.preventDefault();
+  startPinch(event.touches);
 }, { passive: false });
-ui.viewer.addEventListener("touchend", (event) => {
-  if (event.touches.length < 2) touchPinch = null;
-}, { passive: true });
-ui.viewer.addEventListener("touchcancel", () => { touchPinch = null; }, { passive: true });
 
 // Trackpads emit Ctrl+wheel in Chromium/Firefox and gesture events in Safari.
 ui.viewer.addEventListener("wheel", (event) => {
