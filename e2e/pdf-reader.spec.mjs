@@ -184,6 +184,9 @@ test("thumbnail view tabs use single-color icons, counters and accessible names 
 
   // Icon-only labels should also fit the narrower bottom sidebar on phones.
   await page.setViewportSize({ width: 390, height: 740 });
+  await page.locator("#moreButton").click();
+  await page.locator("#thumbsToggle").click();
+  await page.locator('[data-thumbs="bottom"]').click();
   await expect.poll(() => page.locator(".pane-heading").evaluate(element =>
     Math.round(element.getBoundingClientRect().width)
   )).toBeLessThanOrEqual(100);

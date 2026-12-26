@@ -340,7 +340,8 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   border-color: var(--accent-border, #dce6fb); box-shadow: 0 2px 7px var(--shadow, #1d30501a);
 }
 .app-shell.thumbs-bottom .thumb-list { flex-direction: row; align-items: flex-start; padding: 12px 22px 8px; gap: 15px; overflow: auto hidden; }
-.app-shell.thumbs-bottom .thumb-entry { width: 92px; }
+.thumb-list { --bottom-thumb-width: 92px; }
+.app-shell.thumbs-bottom .thumb-entry { width: var(--bottom-thumb-width); }
 .app-shell.thumbs-bottom .thumb-item { padding: 4px; gap: 4px; }
 .app-shell.thumbs-bottom .thumb-remove { top: 0; right: 0; }
 .app-shell.thumbs-bottom .thumb-preview { height: 103px; width: 78px; }
@@ -1065,13 +1066,9 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .toolbar-spacer { flex-basis: 5px; }
   .page-controls, .last-controls { margin-left: 0; }
 }
-/* Narrow windows make room for paging, search and the view menus. Phones scroll the toolbar instead. */
+/* Narrow windows make room for paging, search and the view menus. Phones have a menu for the rest. */
 @media (min-width: 640px) and (max-width: 760px) {
   .brand-title, .workspace-chip { display: none; }
-}
-@media (max-width: 639px) {
-  .file-group { flex-shrink: 0; }
-  .file-label { max-width: 150px; }
 }
 @media (max-width: 670px) {
   .topbar { gap: 7px; padding: 6px 10px; }
@@ -1097,7 +1094,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .app-shell.thumbs-bottom .thumb-filter-button { padding: 5px; font-size: 11px; }
   .app-shell.thumbs-bottom .thumb-list { padding: 9px 12px; }
   .app-shell.thumbs-bottom .thumb-preview { width: 63px; height: 82px; }
-  .app-shell.thumbs-bottom .thumb-entry { width: 72px; }
+  .thumb-list { --bottom-thumb-width: 72px; }
   .app-shell.thumbs-bottom .thumb-entry.landscape .thumb-preview { height: min(82px, var(--thumb-height)); }
   .pages { padding: 24px 28px 40px; gap: 36px; }
 }
@@ -1211,6 +1208,73 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .presentation-exit kbd { display: none; }
 }
 
+/* Phones: paging, search and one menu with the other tools. main.js (`phone`)
+   uses the same width and moves the buttons on the left into the menu. */
+.more-tools { display: contents; }
+.more-button { display: none; }
+@media (max-width: 639px) {
+  .topbar { z-index: 13; gap: 4px; padding: 5px 6px; } /* The menu covers the search panel. */
+  .brand { margin-right: 0; padding-right: 2px; gap: 5px; }
+  .file-group { flex: 1 1 auto; }
+  .file-label { font-size: 13px; }
+  .toolbar-spacer { display: none; }
+  .app-shell:not(.library-open).has-document :is(.brand-title, .workspace-chip),
+  .page-controls .icon-button,
+  .app-shell:not(.has-document) :is(.page-controls, .search-toggle, .more-button) { display: none; }
+  .search-toggle { border-color: transparent; background: transparent; }
+
+  .app-shell:not(.library-open) .more-button { display: inline-grid; flex: 0 0 auto; }
+  .app-shell:not(.has-document) .more-button { display: none; }
+  .more-button svg { stroke-width: 3; }
+  .more-tools {
+    position: fixed; top: 58px; right: 6px; display: none; flex-direction: column;
+    min-width: 230px; max-width: calc(100vw - 12px); max-height: calc(100dvh - 70px); overflow-y: auto;
+    padding: 5px; border: 1px solid var(--border, #dfe6f3); border-radius: 13px;
+    background: var(--surface, #fff); box-shadow: 0 13px 32px var(--shadow, #172b4d27), 0 2px 8px var(--shadow, #172b4d12);
+  }
+  .more-tools.is-open { display: flex; }
+  .more-tools .view-controls { display: contents; }
+  .more-tools button, .more-tools .icon-button.file-info-button {
+    display: flex; align-items: center; justify-content: flex-start; gap: 13px;
+    width: 100%; height: auto; min-height: 46px; padding: 8px 12px; flex: 0 0 auto;
+    border: 0; border-radius: 9px; background: transparent; color: var(--text-2, #485b76);
+    font-size: 13px; font-weight: 650; text-align: left;
+  }
+  .more-tools button:active { background: var(--accent-soft, #edf2ff); color: var(--accent-text, #2d56d4); }
+  .more-tools button::after { content: attr(aria-label); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more-tools button svg, .more-tools .icon-button.file-info-button svg { width: 20px; height: 20px; flex: 0 0 20px; }
+  .more-tools .view-menu-chevron { display: none; }
+  .more-tools .linked-pages-toggle { order: -1; color: var(--accent-text, #3755a3); }
+  .more-tools :is(.presentation-button, .file-info-button) { order: 1; }
+
+  .pages { padding: 10px 8px 24px; gap: 14px; }
+  .page-shell { box-shadow: 0 1px 6px var(--shadow, #1e345023); }
+  .search-panel { left: 8px; right: 8px; width: auto; }
+}
+/* Fingers need larger targets than a mouse pointer. */
+@media (pointer: coarse) {
+  .topbar { padding-block: 5px; }
+  .icon-button, .menu-button, .search-head .icon-button, .search-nav button { width: 44px; height: 44px; }
+  .view-menu-button, .presentation-button { min-width: 44px; height: 44px; }
+  .search-toggle { flex-basis: 44px; }
+  .file-group .icon-button.file-info-button { width: 38px; height: 38px; flex-basis: 38px; }
+  .page-field, .zoom-field { height: 44px; padding: 0 10px; }
+  /* Safari zooms the page into a field with smaller text. */
+  .page-field input, .zoom-field input, #searchQuery, .ask-dialog-field input, .print-options input[type=text] { font-size: 16px; }
+  .zoom-field input { width: 40px; }
+  .view-dropdown-panel { max-height: min(80vh, 400px); }
+  .view-dropdown-panel > button, .selection-menu button, .select-option { min-height: 46px; font-size: 13px; }
+  .select-button, .primary-button, .secondary-button, .danger-button, .linked-pages-toggle, .create-workspace, .open-library { min-height: 44px; }
+  summary.secondary-button { display: flex; align-items: center; }
+  .workspace-open, .workspace-delete { flex-basis: 44px; }
+  .library-overview button, .library-more button, .library-remove { min-height: 40px; }
+  .library-workspace-move, .thumb-remove, .thumb-unlink, .thumb-drag-handle { min-width: 36px; width: 36px; height: 36px; }
+  .thumb-filter-button { min-height: 40px; }
+  .outline-link { min-height: 44px; font-size: 13px; }
+  .toast button { padding: 10px; margin: -8px -6px -8px 8px; }
+}
+/* Nothing can be dragged here with a finger. */
+@media (hover: none) { .drop-hint { display: none; } }
 #printContainer { display: none; }
 @media print {
   :root, :root[data-theme] { color-scheme: light; background: #fff; }

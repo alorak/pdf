@@ -56,6 +56,7 @@
 
         <div class="toolbar-divider"></div>
 
+        <div id="moreTools" class="more-tools">
         <button id="presentationButton" class="presentation-button" type="button" title="Sunum modu" aria-label="Sunum modu" aria-haspopup="dialog" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="m10 7 5 3-5 3zM12 16v5m-4 0h8"/></svg>
         </button>
@@ -86,6 +87,10 @@
             <svg class="view-menu-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </button>
         </div>
+        </div>
+        <button id="moreButton" class="icon-button more-button" type="button" aria-label="Diğer araçlar" title="Diğer araçlar" aria-expanded="false" aria-controls="moreTools">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>
+        </button>
       </header>
 
       <main class="workspace">
@@ -140,7 +145,7 @@
               </div>
               <span class="eyebrow">SADE · HIZLI · YEREL</span>
               <h1 id="emptyHeading">PDF dosyanı aç,<br />okumaya başla.</h1>
-              <p id="emptyDescription">Bilgisayarından bir PDF açabilir veya diğer çalışma alanlarından sayfalar seçebilirsin.</p>
+              <p id="emptyDescription">Bir PDF açabilir veya diğer çalışma alanlarından sayfalar seçebilirsin.</p>
               <div class="empty-actions">
                 <button id="unlockPdf" type="button" class="empty-open" hidden>Parolayı gir</button>
                 <button id="emptyOpenButton" type="button" class="empty-open">PDF aç <span aria-hidden="true">↗</span></button>
