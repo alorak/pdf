@@ -39,6 +39,7 @@ import { saveFile, connectHost, publishRecents, publishTheme, publishLanguage, o
 import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
 import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
 import { parsePageRange, renderPagesForPrint, printInBrowser, printImagesAsPdf } from "./print-pages.js";
+import { connectBackButton, cancelDialog } from "./back-button.js";
 import { RECENT_OPENS_KEY, readRecentOpens, recordRecentOpen, recentPdfs, recentBookmarks } from "./recents.js";
 import { initAskDialog, isAskDialogOpen, confirmAction, askText } from "./app-dialog.js";
 import "./style.css";
@@ -68,7 +69,8 @@ const ui = {
   emptyHeading: $("emptyHeading"), emptyDescription: $("emptyDescription"),
   emptyDropHint: $("emptyDropHint"),
   emptyAddPages: $("emptyAddPagesButton"), addPagesToolbar: $("addPagesToolbar"),
-  exportLinkedPdf: $("exportLinkedPdf"), showSourceRelations: $("showSourceRelations"),
+  exportLinkedPdf: $("exportLinkedPdf"), moreTools: $("moreTools"), moreButton: $("moreButton"),
+  fileGroup: document.querySelector(".file-group"), showSourceRelations: $("showSourceRelations"),
   sourceRelationsDialog: $("sourceRelationsDialog"), closeSourceRelations: $("closeSourceRelations"),
   sourceRelationsList: $("sourceRelationsList"),
   activeWorkspaceLabel: $("activeWorkspaceLabel"), workspaceSidebar: $("workspaceSidebar"),
@@ -210,6 +212,11 @@ let touchBookmarkDrag = null;
 let mousePan = null;
 let touchPinch = null;
 let trackpadGestureScale = null;
+/** Narrower than any desktop window (see minWidth in alorak/alpdf); as in style.css. */
+const phone = window.matchMedia("(max-width: 639px)");
+/** A phone on its side: as wide as a window, but too low for a whole page. */
+const lowScreen = window.matchMedia("(max-height: 499px) and (pointer: coarse)");
+const smallScreen = () => phone.matches || lowScreen.matches;
 let openViewPanel = null;
 let openViewTrigger = null;
 
@@ -365,7 +372,7 @@ function renderWorkspaceSidebar() {
     ui.emptyDropHint.hidden = true;
   } else {
     ui.emptyHeading.textContent = t("PDF dosyanı aç, okumaya başla.");
-    ui.emptyDescription.textContent = t("Bilgisayarından PDF açabilir veya başka çalışma alanlarından sayfa seçebilirsin.");
+    ui.emptyDescription.textContent = t("Bir PDF açabilir veya diğer çalışma alanlarından sayfalar seçebilirsin.");
     ui.emptyDropHint.hidden = false;
   }
   const locked = active?.id === lockedWorkspaceId && Boolean(active.fileName);
@@ -1106,7 +1113,8 @@ function applyWorkspaceView() {
   state.fit = view.fit;
   state.orientation = view.orientation;
   state.thumbPosition = view.thumbPosition;
-  state.thumbsVisible = view.thumbsVisible;
+  // On a phone they would take a third of the page, so they only open on request.
+  state.thumbsVisible = view.thumbsVisible && !smallScreen();
   state.scale = 1;
   ui.pages.classList.toggle("fit-height", view.fit === "height");
   updateSettingsView();
@@ -1121,7 +1129,7 @@ function persistWorkspaceView(fit = null) {
     fit: fit || previous.fit,
     orientation: state.orientation,
     thumbPosition: state.thumbPosition,
-    thumbsVisible: state.thumbsVisible,
+    thumbsVisible: smallScreen() ? previous.thumbsVisible : state.thumbsVisible,
   };
   if (Object.keys(next).every((key) => next[key] === previous[key])) return;
   workspaces = setWorkspaceView(workspaces, next);
@@ -1253,7 +1261,7 @@ function rowOf(page) {
 }
 
 function rowGap() {
-  return state.orientation !== "horizontal" && state.fit === "height" ? 0 : 40;
+  return parseFloat(getComputedStyle(ui.pages)[state.orientation === "horizontal" ? "columnGap" : "rowGap"]) || 0;
 }
 
 function updateVirtualOffsets() {
@@ -1695,7 +1703,9 @@ function applyFit(mode) {
   // Fitting to a hidden viewer would zoom out to the minimum and lose the position.
   if (!readerIsLaidOut()) return;
   let size = getDimensions(state.current - 1);
-  const gutters = mode === "height" ? { x: 82, y: 4 } : { x: 82, y: 116 };
+  // The padding of .pages in style.css and a little of the next page.
+  const gutters = phone.matches ? { x: 18, y: 64 } : { x: 82, y: 116 };
+  if (mode === "height") gutters.y = 4;
   if (state.orientation === "spread") {
     const row = rowOf(state.current);
     // A last page without a neighbour keeps the size of a page in a pair.
@@ -1703,7 +1713,8 @@ function applyFit(mode) {
     size = { width: left.width + right.width, height: Math.max(left.height, right.height) };
     gutters.x += SPREAD_GAP + 2;
   }
-  const scale = fitScale(mode, { width: ui.viewer.clientWidth, height: ui.viewer.clientHeight }, size, gutters);
+  // A whole page would be too small to read on a phone on its side.
+  const scale = fitScale(mode === "page" && lowScreen.matches ? "width" : mode, { width: ui.viewer.clientWidth, height: ui.viewer.clientHeight }, size, gutters);
   setScale(scale, mode);
 }
 
@@ -1750,7 +1761,24 @@ function closeViewMenu(restoreFocus = false) {
   const previousTrigger = openViewTrigger;
   openViewPanel = null;
   openViewTrigger = null;
-  if (restoreFocus) previousTrigger.focus({ preventScroll: true });
+  if (restoreFocus) viewMenuAnchor(previousTrigger).focus({ preventScroll: true });
+}
+
+function setMoreToolsOpen(open) {
+  ui.moreTools.classList.toggle("is-open", open);
+  ui.moreButton.setAttribute("aria-expanded", String(open));
+}
+
+/** What a view menu hangs from: on a phone its button is inside the closed "more tools" menu. */
+function viewMenuAnchor(trigger) {
+  return phone.matches ? ui.moreButton : trigger;
+}
+
+/** A phone has room for paging and search; the other tools go into one menu. */
+function arrangeToolbar() {
+  setMoreToolsOpen(false);
+  (phone.matches ? ui.moreTools : ui.fileGroup)
+    .append(ui.addPagesToolbar, ui.exportLinkedPdf, ui.pdfInfoButton, ui.printButton);
 }
 
 function toggleViewMenu(trigger, panel) {
@@ -1764,7 +1792,7 @@ function toggleViewMenu(trigger, panel) {
   trigger.setAttribute("aria-expanded", "true");
   openViewPanel = panel;
   openViewTrigger = trigger;
-  const bounds = trigger.getBoundingClientRect();
+  const bounds = viewMenuAnchor(trigger).getBoundingClientRect();
   panel.style.left = `${Math.max(8, Math.min(bounds.left, window.innerWidth - panel.offsetWidth - 8))}px`;
   panel.style.top = `${bounds.bottom + 7}px`;
   // A focused number field would bring up the keyboard of a phone.
@@ -2247,11 +2275,13 @@ function clearThumbnailEntries() {
 function thumbnailGeometry() {
   const horizontal = state.thumbPosition === "bottom";
   const landscape = landscapeThumbHeight(getDimensions(0));
-  const size = horizontal ? (landscape ? 140 : 92) : (landscape ? landscape + 35 : 185); // As in style.css.
-  return { horizontal, size, gap: 15,
+  const style = getComputedStyle(ui.thumbList);
+  const size = horizontal ? (landscape ? 140 : parseFloat(style.getPropertyValue("--bottom-thumb-width")))
+    : (landscape ? landscape + 35 : 185); // As in style.css.
+  return { horizontal, size, gap: parseFloat(style.rowGap),
     offset: horizontal ? ui.thumbList.scrollLeft : ui.thumbList.scrollTop,
     viewport: horizontal ? ui.thumbList.clientWidth : ui.thumbList.clientHeight,
-    padding: horizontal ? 22 : 6 };
+    padding: parseFloat(horizontal ? style.paddingLeft : style.paddingTop) };
 }
 
 function mountVirtualThumbnails(force = false) {
@@ -4363,6 +4393,32 @@ document.addEventListener("focusin", (event) => {
   if (openViewPanel && !openViewPanel.contains(event.target) && !openViewTrigger.contains(event.target)) closeViewMenu();
 });
 window.addEventListener("resize", () => closeViewMenu());
+ui.moreButton.addEventListener("click", () => setMoreToolsOpen(!ui.moreTools.classList.contains("is-open")));
+// The export button shows its progress, so the menu stays open for it.
+ui.moreTools.addEventListener("click", (event) => {
+  if (event.target !== ui.moreTools && !ui.exportLinkedPdf.contains(event.target)) setMoreToolsOpen(false);
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!ui.moreTools.contains(event.target) && !ui.moreButton.contains(event.target)) setMoreToolsOpen(false);
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !ui.moreTools.classList.contains("is-open")) return;
+  setMoreToolsOpen(false);
+  ui.moreButton.focus({ preventScroll: true });
+});
+for (const screen of [phone, lowScreen]) screen.addEventListener("change", () => {
+  arrangeToolbar();
+  const view = activeWorkspace(workspaces)?.view || DEFAULT_WORKSPACE_VIEW;
+  setThumbnailPosition(view.thumbsVisible && !smallScreen() ? view.thumbPosition : "hidden");
+  if (!state.doc) return;
+  // The space between the pages differs as well.
+  updateVirtualOffsets();
+  state.virtualRange = null;
+  if (state.fit !== "custom") applyFit(state.fit);
+  mountVirtualPages(state.virtualPageOrder.indexOf(state.current));
+  goToPage(state.current, false);
+});
+arrangeToolbar();
 ui.app.querySelector(".topbar").addEventListener("scroll", () => closeViewMenu(), { passive: true });
 ui.thumbPages.addEventListener("click", () => {
   if (state.outlineOpen) setOutlineVisible(false);
@@ -5061,6 +5117,21 @@ languageChoice.addEventListener("change", async () => {
   location.reload();
 });
 publishLanguage(language);
+
+// Only touch screens have a Back button that people use inside an app.
+if (window.matchMedia("(pointer: coarse)").matches) {
+  const shown = (element, close) => ({ element, isOpen: () => !element.hidden, close });
+  const marked = (element, close) => ({ element, isOpen: () => element.classList.contains("is-open"), close });
+  connectBackButton([
+    shown(ui.libraryPage, closeLibrary),
+    shown(ui.searchPanel, () => setSearchVisible(false)),
+    marked(ui.workspaceSidebar, closeSidebar),
+    marked(ui.moreTools, () => setMoreToolsOpen(false)),
+    ...[...document.querySelectorAll(".view-dropdown-panel")].map(panel => shown(panel, () => closeViewMenu())),
+    shown(ui.presentationMode, () => stopPresentation()),
+    ...[...document.querySelectorAll("dialog")].map(dialog => ({ element: dialog, isOpen: () => dialog.open, close: () => cancelDialog(dialog) })),
+  ]);
+}
 
 document.body.style.pointerEvents = "none";
 const persistenceInitialized = initializePersistence();
