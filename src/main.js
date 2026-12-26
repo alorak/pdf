@@ -968,6 +968,9 @@ function handleHighlightHover(event) {
   hideHighlightRemove();
 }
 
+/** Space that Android's handles take below selected text, in CSS pixels. */
+const SELECTION_HANDLE_HEIGHT = 30;
+
 function selectedPdfText() {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
@@ -4286,6 +4289,24 @@ ui.viewer.addEventListener("contextmenu", (event) => {
     openPageContextMenu(page, event.clientX, event.clientY);
   }
 });
+if (window.matchMedia("(pointer: coarse)").matches) {
+  // Moving the handles of a selection sends no event but this one, and the menu
+  // of the first long press is gone by then.
+  let settled;
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(settled);
+    settled = setTimeout(() => {
+      const chosen = selectedPdfText();
+      if (!chosen || presentation || (!ui.selectionMenu.hidden && contextSelection?.text === chosen.text)) return;
+      const box = window.getSelection().getRangeAt(0).getBoundingClientRect();
+      contextSelection = chosen;
+      contextPageBookmark = null;
+      showSelectionMenu("text", box.left, box.bottom + SELECTION_HANDLE_HEIGHT);
+    }, 350);
+  });
+  // A long press on selected text would drag it, which looks like a dropped file.
+  ui.viewer.addEventListener("dragstart", (event) => event.preventDefault());
+}
 ui.pdfInfoButton.addEventListener("click", () => { void showPdfInfo(); });
 ui.closePdfInfo.addEventListener("click", () => ui.pdfInfoDialog.close());
 initAskDialog();

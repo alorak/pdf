@@ -192,3 +192,24 @@ test("two fingers zoom for as long as they move", async ({ page }) => {
   await pinch(120, 60);
   await expect.poll(async () => (await paper.boundingBox()).width / large).toBeLessThan(0.65);
 });
+
+test("a selection changed by its handles can still be saved", async ({ page }) => {
+  await page.goto("");
+  await openPdf(page, 3);
+  const text = page.locator('.page-shell[data-index="0"] .textLayer span').filter({ hasText: /\S/ }).first();
+  await text.waitFor({ state: "attached" });
+  const select = (length) => text.evaluate((span, length) => {
+    const node = document.createTreeWalker(span, NodeFilter.SHOW_TEXT).nextNode();
+    getSelection().setBaseAndExtent(node, 0, node, Math.min(length, node.length));
+    return getSelection().getRangeAt(0).getBoundingClientRect().width;
+  }, length);
+  await select(3);
+  await expect(page.locator("#saveSelection")).toBeVisible();
+  const chosen = await select(8);
+  await page.waitForTimeout(500);
+  expect(await text.evaluate((span) => span.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true })))).toBe(false);
+  await page.locator("#saveSelection").tap();
+  await expect(page.locator("#selectionMenu")).toBeHidden();
+  const mark = await page.locator('.page-shell[data-index="0"] .page-highlight').first().boundingBox();
+  expect(Math.abs(mark.width - chosen)).toBeLessThan(6);
+});
