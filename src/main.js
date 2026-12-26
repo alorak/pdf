@@ -19,6 +19,7 @@ import {
   MAX_LINKED_PAGES, addLinkedWorkspacePages, removeLinkedWorkspacePage, removeWorkspaceLinkedPage, reorderLinkedWorkspacePage,
 } from "./workspace-store.js";
 import { saveWorkspacePdf, loadWorkspacePdf, deleteWorkspacePdf, listWorkspacePdfs, deleteWorkspacePdfIfMatches, replaceWorkspacePdfWithMetadata } from "./pdf-storage.js";
+import { opaqueContext } from "./canvas-context.js";
 import { samePdfContent, replacementWorkspaceState } from "./pdf-replacement.js";
 import { initializeWorkspaceData, readWorkspaceData, saveWorkspaceData, writeWorkspaceAndPdf,
   getAllStoredPdfs, readWorkspaceBundle, createWorkspaceBackup, parseWorkspaceBackup, restoreWorkspaceBackup,
@@ -2453,7 +2454,7 @@ async function renderPage(index, generation, epoch) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.floor(renderViewport.width));
     canvas.height = Math.max(1, Math.floor(renderViewport.height));
-    const context = canvas.getContext("2d", { alpha: false });
+    const context = opaqueContext(canvas);
     if (!context) return;
     task = page.render({ canvasContext: context, viewport: renderViewport, canvas });
     state.renderTasks.set(index, task);
@@ -2538,7 +2539,7 @@ async function renderThumb(index, generation, epoch) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(viewport.width));
     canvas.height = Math.max(1, Math.round(viewport.height));
-    const context = canvas.getContext("2d", { alpha: false });
+    const context = opaqueContext(canvas);
     if (!context) return;
     task = page.render({ canvasContext: context, viewport, canvas });
     state.thumbTasks.set(index, task);
@@ -2828,7 +2829,7 @@ async function renderLinkedPickerCover(session, item) {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.ceil(viewport.width));
     canvas.height = Math.max(1, Math.ceil(viewport.height));
-    const context = canvas.getContext("2d", { alpha: false });
+    const context = opaqueContext(canvas);
     if (!context) throw new Error(t("Canvas kullanılamıyor"));
     await page.render({ canvas, canvasContext: context, viewport }).promise;
     if (!linkedPickerActive(session)) return;
@@ -3005,7 +3006,7 @@ async function renderLinkedPickerPagePreviews(session, entries, epoch) {
       canvas.style.width = Math.floor(viewport.width / ratio) + "px";
       canvas.style.height = Math.floor(viewport.height / ratio) + "px";
       canvas.setAttribute("aria-hidden", "true");
-      const context = canvas.getContext("2d", { alpha: false });
+      const context = opaqueContext(canvas);
       if (!context) throw new Error(t("Canvas kullanılamıyor"));
       const task = page.render({ canvas, canvasContext: context, viewport });
       session.renderTask = task;
@@ -3264,7 +3265,7 @@ async function drawLibraryBookmarkPreviews(session, previews, epoch) {
         canvas.style.width = `${Math.floor(viewport.width / pixelRatio)}px`;
         canvas.style.height = `${Math.floor(viewport.height / pixelRatio)}px`;
         canvas.setAttribute("aria-hidden", "true");
-        const canvasContext = canvas.getContext("2d", { alpha: false });
+        const canvasContext = opaqueContext(canvas);
         if (!canvasContext) throw new Error("Canvas context unavailable");
         const task = page.render({ canvas, canvasContext, viewport });
         session.renderTask = task;
@@ -3548,7 +3549,7 @@ async function renderLibraryPreview({ record, canvas, placeholder }, requestId) 
     canvas.height = Math.max(1, Math.ceil(viewport.height));
     canvas.style.width = `${Math.floor(viewport.width / pixelRatio)}px`;
     canvas.style.height = `${Math.floor(viewport.height / pixelRatio)}px`;
-    const canvasContext = canvas.getContext("2d", { alpha: false });
+    const canvasContext = opaqueContext(canvas);
     if (!canvasContext) throw new Error(t("Canvas kullanılamıyor"));
     await page.render({ canvas, canvasContext, viewport }).promise;
     if (!isCurrent()) return;
@@ -4801,7 +4802,7 @@ async function renderPresentationSlide(session) {
     canvas.style.height = `${layout.height}px`;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", t("Slayt {0} / {1}", pageNumber, session.count));
-    const canvasContext = canvas.getContext("2d", { alpha: false });
+    const canvasContext = opaqueContext(canvas);
     if (!canvasContext) throw new Error(t("Canvas açılamadı."));
     task = page.render({ canvasContext, viewport, canvas });
     session.task = task;
