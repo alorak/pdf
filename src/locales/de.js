@@ -517,4 +517,8 @@ export default {
   "Parola korumalı PDF'e vurgular eklenemiyor.": "Einem passwortgeschützten PDF können keine Markierungen hinzugefügt werden.",
   "PDF kaydedilemedi: {0}": "Das PDF konnte nicht gespeichert werden: {0}",
   "Buraya yorum ekle": "Hier kommentieren",
+  "“{0}” diskte bulunamadı. Taşındıysa yerini göster.": "„{0}“ wurde auf dem Datenträger nicht gefunden. Wurde die Datei verschoben, zeige, wo sie ist.",
+  "“{0}” diskte değişmiş ve yeni hâli açıldı. Vurgular metinlerinden kaymış olabilir.": "„{0}“ wurde auf dem Datenträger geändert, die neue Fassung ist geöffnet. Markierungen liegen vielleicht nicht mehr auf ihrem Text.",
+  "Yerini göster": "Ort zeigen",
+  "Diskte bulunamayan PDF'ler yedeğe girmedi: {0}": "Nicht gefundene PDFs fehlen in der Sicherung: {0}",
 };

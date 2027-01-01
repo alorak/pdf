@@ -517,4 +517,8 @@ export default {
   "Parola korumalı PDF'e vurgular eklenemiyor.": "Highlights cannot be added to a password-protected PDF.",
   "PDF kaydedilemedi: {0}": "The PDF could not be saved: {0}",
   "Buraya yorum ekle": "Add comment here",
+  "“{0}” diskte bulunamadı. Taşındıysa yerini göster.": "“{0}” was not found on the disk. If it was moved, show where it is.",
+  "“{0}” diskte değişmiş ve yeni hâli açıldı. Vurgular metinlerinden kaymış olabilir.": "“{0}” changed on the disk and its new version was opened. Highlights may no longer sit on their text.",
+  "Yerini göster": "Show where",
+  "Diskte bulunamayan PDF'ler yedeğe girmedi: {0}": "PDFs not found on the disk were left out: {0}",
 };

@@ -517,4 +517,8 @@ export default {
   "Parola korumalı PDF'e vurgular eklenemiyor.": "No se pueden añadir resaltados a un PDF protegido con contraseña.",
   "PDF kaydedilemedi: {0}": "No se pudo guardar el PDF: {0}",
   "Buraya yorum ekle": "Comentar aquí",
+  "“{0}” diskte bulunamadı. Taşındıysa yerini göster.": "No se encontró «{0}» en el disco. Si se movió, indica dónde está.",
+  "“{0}” diskte değişmiş ve yeni hâli açıldı. Vurgular metinlerinden kaymış olabilir.": "«{0}» cambió en el disco y se abrió su versión nueva. Puede que los resaltados ya no estén sobre su texto.",
+  "Yerini göster": "Indicar dónde",
+  "Diskte bulunamayan PDF'ler yedeğe girmedi: {0}": "Los PDF que no están en el disco no entraron en la copia: {0}",
 };

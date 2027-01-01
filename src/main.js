@@ -18,7 +18,8 @@ import {
   DEFAULT_WORKSPACE_VIEW, setWorkspaceView, setWorkspaceLastPage,
   MAX_LINKED_PAGES, workspaceForIncomingPdf, addLinkedWorkspacePages, removeLinkedWorkspacePage, removeWorkspaceLinkedPage, reorderLinkedWorkspacePage,
 } from "./workspace-store.js";
-import { saveWorkspacePdf, loadWorkspacePdf, deleteWorkspacePdf, listWorkspacePdfs, deleteWorkspacePdfIfMatches, replaceWorkspacePdfWithMetadata } from "./pdf-storage.js";
+import { saveWorkspacePdf, loadWorkspacePdf, deleteWorkspacePdf, listWorkspacePdfs, deleteWorkspacePdfIfMatches, replaceWorkspacePdfWithMetadata, setLinkedPdfReader, MissingLinkedPdfError } from "./pdf-storage.js";
+
 import { opaqueContext } from "./canvas-context.js";
 import { samePdfContent, replacementWorkspaceState } from "./pdf-replacement.js";
 import { initializeWorkspaceData, readWorkspaceData, saveWorkspaceData, writeWorkspaceAndPdf,
@@ -36,7 +37,7 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset, landscapeThumbHeight } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
-import { saveFile, connectHost, publishRecents, publishTheme, publishLanguage, openExternalUrl, printPdf } from "./platform.js";
+import { saveFile, connectHost, publishRecents, publishTheme, publishLanguage, openExternalUrl, printPdf, readLinkedPdf, locateLinkedPdf, keepLinkedPdfs } from "./platform.js";
 import { loadPdf, isPasswordError, rememberedPassword } from "./pdf-open.js";
 import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
 import { parsePageRange, renderPagesForPrint, printInBrowser, printImagesAsPdf } from "./print-pages.js";
@@ -46,6 +47,7 @@ import { initAskDialog, isAskDialogOpen, confirmAction, askText } from "./app-di
 import "./style.css";
 
 installMapUpsertPolyfills();
+if (readLinkedPdf) setLinkedPdfReader(readLinkedPdf);
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -508,14 +510,31 @@ async function restoreWorkspacePdf(workspaceId) {
     workspaceFiles.set(workspaceId, file);
     if (saved.linkedPages?.length) await openLinkedWorkspaceReader(file);
     else await openPDF(file, { persistFile: false });
+    if (file.changedOnDisk) showToast(t("“{0}” diskte değişmiş ve yeni hâli açıldı. Vurgular metinlerinden kaymış olabilir.", file.name));
   } catch (error) {
-    if (generation === state.generation) {
+    if (generation !== state.generation) return;
+    if (error instanceof MissingLinkedPdfError) {
+      // The bookmarks stay; the file can be found again where it was moved.
+      showToast(error.message, locateLinkedPdf && (() => void relinkWorkspacePdf(workspaceId, error.linkId)), t("Yerini göster"));
+    } else {
       console.warn("Workspace PDF restore failed:", error);
       showToast(t("PDF geri yüklenemedi. Tarayıcı depolaması engellenmiş veya temizlenmiş olabilir."));
     }
   } finally {
     if (generation === state.generation) setLoading(false);
   }
+}
+
+/** Point a linked PDF that was moved or renamed to its new place, then open it. */
+async function relinkWorkspacePdf(workspaceId, linkId) {
+  try {
+    if (!await locateLinkedPdf(linkId)) return;
+  } catch (error) {
+    showToast(error?.message || String(error));
+    return;
+  }
+  workspaceFiles.delete(workspaceId);
+  if (workspaces.activeId === workspaceId) await restoreWorkspacePdf(workspaceId);
 }
 
 /** Reuse the normal page, thumbnail, zoom and annotation renderer for referenced pages. */
@@ -1264,13 +1283,13 @@ function persistWorkspaceView(fit = null) {
   persistWorkspaces();
 }
 
-function showToast(message, undo = null) {
+function showToast(message, undo = null, label = t("Geri al")) {
   clearTimeout(state.toastTimer);
   ui.toast.textContent = message;
   if (undo) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = t("Geri al");
+    button.textContent = label;
     button.addEventListener("click", () => { ui.toast.hidden = true; undo(); });
     ui.toast.append(button);
   }
@@ -4108,13 +4127,26 @@ ui.backupExport.addEventListener("click", async () => {
     await waitForWorkspaceSaves();
     const snapshot = await readWorkspaceBundle();
     if (snapshot.revision !== workspaceRevision) throw new Error(t("Başka sekmede kayıt değişmiş. Önce sayfayı yenile."));
-    const records = snapshot.records;
+    // A backup holds every PDF, also those the app only links to on the disk.
+    const records = [];
+    const notFound = [];
+    for (const record of snapshot.records) {
+      if (!record.link) { records.push(record); continue; }
+      try {
+        const file = await loadWorkspacePdf(record.workspaceId);
+        records.push({ ...record, lastModified: file.lastModified, blob: file });
+      } catch (error) {
+        if (!(error instanceof MissingLinkedPdfError)) throw error;
+        notFound.push(record.name);
+      }
+    }
     const blob = await createWorkspaceBackup(snapshot.state, records);
     if (!await saveFile(blob, `pdf-workspace-${new Date().toISOString().slice(0, 10)}.pdfworkspace`)) {
       ui.backupStatus.textContent = t("Yedekleme iptal edildi.");
       return;
     }
-    ui.backupStatus.textContent = t("Yedek hazır · {0} PDF · {1} çalışma alanı · {2}", records.length, snapshot.state.items.length, formatBytes(blob.size));
+    ui.backupStatus.textContent = t("Yedek hazır · {0} PDF · {1} çalışma alanı · {2}", records.length, snapshot.state.items.length, formatBytes(blob.size))
+      + (notFound.length ? " · " + t("Diskte bulunamayan PDF'ler yedeğe girmedi: {0}", notFound.join(", ")) : "");
   } catch (error) {
     console.warn("Workspace backup failed:", error);
     ui.backupStatus.textContent = t("Yedekleme başarısız: {0}", error?.message || error);
@@ -5317,3 +5349,10 @@ if (window.matchMedia("(pointer: coarse)").matches) {
 
 document.body.style.pointerEvents = "none";
 const persistenceInitialized = initializePersistence();
+// The shell forgets where PDFs were that no workspace links to any more.
+if (keepLinkedPdfs) {
+  void persistenceInitialized
+    .then(() => listWorkspacePdfs())
+    .then((records) => keepLinkedPdfs(records.map((record) => record.linkId).filter(Boolean)))
+    .catch((error) => console.warn("Linked PDFs could not be tidied:", error));
+}

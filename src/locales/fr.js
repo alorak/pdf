@@ -517,4 +517,8 @@ export default {
   "Parola korumalı PDF'e vurgular eklenemiyor.": "Impossible d’ajouter des surlignages à un PDF protégé par mot de passe.",
   "PDF kaydedilemedi: {0}": "Le PDF n’a pas pu être enregistré : {0}",
   "Buraya yorum ekle": "Commenter ici",
+  "“{0}” diskte bulunamadı. Taşındıysa yerini göster.": "« {0} » est introuvable sur le disque. S’il a été déplacé, indiquez où il se trouve.",
+  "“{0}” diskte değişmiş ve yeni hâli açıldı. Vurgular metinlerinden kaymış olabilir.": "« {0} » a changé sur le disque et sa nouvelle version a été ouverte. Les surlignages ne sont peut-être plus sur leur texte.",
+  "Yerini göster": "Indiquer l’emplacement",
+  "Diskte bulunamayan PDF'ler yedeğe girmedi: {0}": "Les PDF introuvables sur le disque ne sont pas dans la sauvegarde : {0}",
 };

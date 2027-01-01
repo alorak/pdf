@@ -27,6 +27,34 @@ export function openDatabase() {
   return databasePromise;
 }
 
+/**
+ * A desktop shell can keep a PDF where the user has it: the record then holds a
+ * link to that file instead of a copy. A File with a `pdfLink` property, as the
+ * shell hands it over, is stored that way.
+ */
+let linkedReader = null;
+
+/** `reader(linkId)` resolves to the file as it is now on the disk, or rejects. */
+export function setLinkedPdfReader(reader) {
+  linkedReader = reader;
+}
+
+export function pdfRecord(workspaceId, file) {
+  const record = {
+    workspaceId, name: file.name, type: file.type || "application/pdf",
+    lastModified: file.lastModified || Date.now(),
+  };
+  const linkId = file.pdfLink?.id;
+  return typeof linkId === "string" && linkId
+    ? { ...record, link: { id: linkId, size: file.size } }
+    : { ...record, blob: file };
+}
+
+/** The size of the stored PDF, whether it is a copy or a link. */
+export function recordSize(record) {
+  return record?.blob?.size ?? record?.link?.size ?? record?.size ?? 0;
+}
+
 async function transaction(mode, requestFactory) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -49,13 +77,7 @@ async function transaction(mode, requestFactory) {
 
 export async function saveWorkspacePdf(workspaceId, file) {
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1 || !file) throw new Error(t("Çalışma alanının PDF'si geçersiz"));
-  await transaction("readwrite", (store) => store.put({
-    workspaceId,
-    name: file.name,
-    type: file.type || "application/pdf",
-    lastModified: file.lastModified || Date.now(),
-    blob: file,
-  }));
+  await transaction("readwrite", (store) => store.put(pdfRecord(workspaceId, file)));
 }
 
 /**
@@ -75,10 +97,7 @@ export function replaceWorkspacePdfInDatabase(db, workspaceId, file, metadata) {
     const tx = db.transaction(STORE_NAME, "readwrite");
     let metadataCommitted = false;
     let primaryError = null;
-    const request = tx.objectStore(STORE_NAME).put({
-      workspaceId, name: file.name, type: file.type || "application/pdf",
-      lastModified: file.lastModified || Date.now(), blob: file,
-    });
+    const request = tx.objectStore(STORE_NAME).put(pdfRecord(workspaceId, file));
     request.onsuccess = () => {
       try {
         metadata.commit();
@@ -114,11 +133,44 @@ export async function replaceWorkspacePdfWithMetadata(workspaceId, file, metadat
 export async function loadWorkspacePdf(workspaceId) {
   if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return null;
   const record = await transaction("readonly", (store) => store.get(workspaceId));
+  if (record?.link) return loadLinkedPdf(record);
   if (!record?.blob) return null;
   return new File([record.blob], record.name, {
     type: record.type || "application/pdf",
     lastModified: record.lastModified || Date.now(),
   });
+}
+
+/** Error of a linked PDF that is no longer where it was. */
+export class MissingLinkedPdfError extends Error {
+  constructor(name, linkId) {
+    super(t("“{0}” diskte bulunamadı. Taşındıysa yerini göster.", name));
+    this.name = "MissingLinkedPdfError";
+    this.linkId = linkId;
+  }
+}
+
+/**
+ * Read a linked PDF from the disk. When the file changed there since it was
+ * stored, the record follows it and the file is marked `changedOnDisk`, so the
+ * page can say that highlights may no longer sit on their text.
+ */
+async function loadLinkedPdf(record) {
+  if (!linkedReader) throw new MissingLinkedPdfError(record.name, record.link.id);
+  let disk;
+  try {
+    disk = await linkedReader(record.link.id);
+  } catch (error) {
+    if (error?.missing) throw new MissingLinkedPdfError(record.name, record.link.id);
+    throw error;
+  }
+  const file = new File([disk], record.name, { type: record.type || "application/pdf", lastModified: disk.lastModified });
+  file.pdfLink = { id: record.link.id };
+  if (file.size !== record.link.size || file.lastModified !== record.lastModified) {
+    file.changedOnDisk = true;
+    await transaction("readwrite", (store) => store.put(pdfRecord(record.workspaceId, file)));
+  }
+  return file;
 }
 
 export async function deleteWorkspacePdf(workspaceId) {
@@ -140,7 +192,8 @@ export async function listWorkspacePdfs() {
       records.push({
         workspaceId: item.workspaceId,
         name: typeof item.name === "string" ? item.name : "",
-        size: item.blob?.size ?? 0,
+        size: recordSize(item),
+        linkId: item.link?.id || null,
         lastModified: item.lastModified ?? 0,
       });
       cursor.continue();
@@ -166,7 +219,7 @@ export async function deleteWorkspacePdfIfMatches(workspaceId, expected) {
     request.onsuccess = () => {
       const item = request.result;
       if (item && item.name === expected.name
-        && (item.blob?.size ?? 0) === expected.size
+        && recordSize(item) === expected.size
         && (item.lastModified ?? 0) === expected.lastModified) {
         store.delete(workspaceId);
         removed = true;

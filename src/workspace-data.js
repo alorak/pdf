@@ -1,6 +1,6 @@
 import { t } from "./i18n.js";
 import { WORKSPACE_STORAGE_KEY, readWorkspaces, initialWorkspaces, workspaceBagDeletionPlan, removeWorkspaceBag } from "./workspace-store.js";
-import { openDatabase } from "./pdf-storage.js";
+import { openDatabase, pdfRecord, recordSize } from "./pdf-storage.js";
 
 const META = "workspace-metadata";
 const PDFS = "pdfs";
@@ -90,9 +90,7 @@ export async function writeWorkspaceAndPdf(nextState, expectedRevision, { put = 
       try {
         const revision = assertRevision(r.result, expectedRevision) + 1;
         const pdfStore = tx.objectStore(PDFS);
-        if (put) pdfStore.put({ workspaceId: put.id, name: put.file.name,
-          type: put.file.type || "application/pdf",
-          lastModified: put.file.lastModified || Date.now(), blob: put.file });
+        if (put) pdfStore.put(pdfRecord(put.id, put.file));
         if (remove !== null) pdfStore.delete(remove);
         store.put({ key: KEY, revision, value: readWorkspaces(JSON.stringify(nextState)) });
         done(revision);
@@ -301,7 +299,7 @@ export async function deleteOrphanPdfSafe(expected) {
       req.onsuccess = () => {
         const current = req.result;
         if (!current || current.name !== expected.name ||
-          current.blob?.size !== expected.size ||
+          recordSize(current) !== expected.size ||
           current.lastModified !== expected.lastModified) {
           done(false);
           return;
@@ -324,7 +322,7 @@ export async function inspectWorkspaceIntegrity(state, pdfRecords) {
     .filter(link => {
       const r = byId.get(link.sourceWorkspaceId);
       return !r || r.name !== link.sourceFileName ||
-        (r.blob?.size ?? r.size) !== link.sourceSize || r.lastModified !== link.sourceLastModified;
+        recordSize(r) !== link.sourceSize || r.lastModified !== link.sourceLastModified;
     }).map(link => ({ workspaceId: w.id, sourceWorkspaceId: link.sourceWorkspaceId, page: link.page })));
   return { missing, orphan, brokenLinks };
 }

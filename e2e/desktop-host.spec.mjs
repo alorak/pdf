@@ -15,6 +15,19 @@ async function openWithHost(page) {
       export const openExternalUrl = async url => { window.openedUrl = url; };
       export const printPdf = async ({ blob, name, password }) => {
         window.printed = { name, password, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) };
+      };
+      export const readLinkedPdf = async id => {
+        const disk = JSON.parse(sessionStorage.getItem("disk") || "{}")[id];
+        if (!disk) throw Object.assign(new Error("missing"), { missing: true });
+        return new File([Uint8Array.from(atob(disk.base64), char => char.charCodeAt(0))], "disk.pdf", { lastModified: disk.lastModified });
+      };
+      export const keepLinkedPdfs = ids => { window.keptLinks = ids; };
+      export const locateLinkedPdf = async id => {
+        window.located = id;
+        const disk = JSON.parse(sessionStorage.getItem("disk") || "{}");
+        disk[id] = JSON.parse(sessionStorage.getItem("moved"));
+        sessionStorage.setItem("disk", JSON.stringify(disk));
+        return true;
       };`,
   }));
   await page.goto("");
@@ -79,6 +92,47 @@ test("a full collection opens the next PDF in a new one instead of refusing it",
   expect(state.bags.map(bag => bag.name)).toEqual(["Açılan PDF'ler"]);
   expect(state.items.at(-1)).toMatchObject({ fileName: "file-21.pdf", bagId: state.bags[0].id });
   expect(state.activeId).toBe(state.items.at(-1).id);
+});
+
+test("a linked PDF is read from the disk, follows changes and can be found again after a move", async ({ page }) => {
+  await openWithHost(page);
+  const first = Buffer.from(createPdfFixture(3, { prefix: "ON DISK" })).toString("base64");
+  await page.evaluate(async base64 => {
+    sessionStorage.setItem("disk", JSON.stringify({ a1: { base64, lastModified: 1000 } }));
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const file = new File([bytes], "linked.pdf", { type: "application/pdf", lastModified: 1000 });
+    file.pdfLink = { id: "a1" };
+    await window.host.openExternalPdf(file);
+  }, first);
+  await expect(page.locator("#pageTotal")).toHaveText("3");
+  const record = () => page.evaluate(() => new Promise(resolve => {
+    indexedDB.open("pdf-viewer-workspace-files-v1").onsuccess = event => {
+      event.target.result.transaction("pdfs").objectStore("pdfs").get(1).onsuccess = got => {
+        const value = got.target.result;
+        resolve({ link: value.link, hasCopy: Boolean(value.blob), lastModified: value.lastModified });
+      };
+    };
+  }));
+  expect(await record()).toMatchObject({ link: { id: "a1" }, hasCopy: false, lastModified: 1000 });
+
+  // A changed file opens in its new form, and the record follows it.
+  await page.evaluate(base64 => sessionStorage.setItem("disk", JSON.stringify({ a1: { base64, lastModified: 2000 } })),
+    Buffer.from(createPdfFixture(4, { prefix: "ON DISK" })).toString("base64"));
+  await page.reload();
+  await expect(page.locator("#pageTotal")).toHaveText("4");
+  await expect(page.locator("#toast")).toContainText("diskte değişmiş");
+  expect((await record()).lastModified).toBe(2000);
+
+  // A moved file keeps its bookmarks and opens again once its place is shown.
+  await page.evaluate(() => {
+    sessionStorage.setItem("moved", JSON.parse(sessionStorage.getItem("disk")).a1 && JSON.stringify(JSON.parse(sessionStorage.getItem("disk")).a1));
+    sessionStorage.setItem("disk", "{}");
+  });
+  await page.reload();
+  await expect(page.locator("#toast")).toContainText("diskte bulunamadı");
+  await page.locator("#toast button").click();
+  await expect(page.locator("#pageTotal")).toHaveText("4");
+  expect(await page.evaluate(() => window.located)).toBe("a1");
 });
 
 test("recent PDFs and bookmarks are published and lead back to their page", async ({ page }) => {

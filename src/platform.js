@@ -16,6 +16,16 @@ export async function saveFile(blob, fileName) {
   return true;
 }
 
+/** Desktop shells can keep a PDF where the user has it and store only a link to it.
+ * `readLinkedPdf(id)` resolves to the file as it is now, or rejects with `missing` set. */
+export const readLinkedPdf = null;
+
+/** Lets the user show where a linked PDF went. Resolves true when it was found. */
+export const locateLinkedPdf = null;
+
+/** Tells the shell which links are still stored, so it can forget the paths of the others. */
+export const keepLinkedPdfs = null;
+
 /** Desktop shells open web links in the user's browser; null keeps normal links. */
 export const openExternalUrl = null;
 
