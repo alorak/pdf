@@ -4759,7 +4759,7 @@ ui.thumbList.addEventListener("pointercancel", finishTouchBookmarkDrag);
 // Drag the PDF with a mouse from blank areas; clicks on actual text still select it.
 ui.viewer.addEventListener("pointerdown", (event) => {
   if (!state.doc || event.pointerType !== "mouse" || event.button !== 0) return;
-  if (event.target instanceof Element && event.target.closest(".textLayer span, .highlight-remove, .pdf-link")) return;
+  if (event.target instanceof Element && event.target.closest(".textLayer span, .highlight-remove, .pdf-link, .page-comment")) return;
   mousePan = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   ui.viewer.setPointerCapture(event.pointerId);
 });
