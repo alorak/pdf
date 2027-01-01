@@ -23,7 +23,11 @@
 
 ## Masaüstü uygulaması
 
-[alorak/alpdf](https://github.com/alorak/alpdf) bu repoyu alt modül olarak kullanır ve derlemede `src/platform.js` yerine kendi köprüsünü koyar. Kaydetme, yazdırma, dış bağlantı ve son açılanlar gibi sisteme bağlı işler bu modülden geçmelidir.
+[alorak/alpdf](https://github.com/alorak/alpdf) bu repoyu alt modül olarak kullanır ve derlemede `src/platform.js` yerine kendi köprüsünü koyar. Kaydetme, yazdırma, dış bağlantı ve son açılanlar gibi sisteme bağlı işler bu modülden geçmelidir. Bu değişim yalnızca `main.js` içindeki içe aktarmada olur; başka bir modül `platform.js`'i içe aktarmaz, ihtiyaç duyduğu işlevleri `main.js`'ten alır (`tests/platform-import.test.mjs` denetler).
+
+## Kodun düzeni
+
+`main.js` sayfanın tamamını bir araya getirir. Kendi başına duran özellikler ayrı modüllerdedir ve ihtiyaç duydukları parçaları `create…({ ... })` ile alır: yazdırma `print-flow.js`, yorumlar ve notlarla PDF kaydetme `notes-ui.js`. Yeni bir özellik eklerken aynı düzeni kullan; `main.js`'ten parça taşırken davranışı değiştirme ve her adımda testleri çalıştır.
 
 ## Tema
 
