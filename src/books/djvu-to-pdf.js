@@ -85,5 +85,6 @@ export async function djvuToPdf(djvu, bytes, { font: fontBytes, encodeColor, onP
   doc.setCreator("alpdf");
   doc.setCreationDate(FIXED_DATE);
   doc.setModificationDate(FIXED_DATE);
-  return doc.save();
+  // Plain objects (no object streams): other tools can read the info dictionary.
+  return doc.save({ useObjectStreams: false });
 }
