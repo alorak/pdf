@@ -501,7 +501,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   box-shadow: inset 0 0 0 1px rgb(196 142 10 / .12);
   border-radius: 2px; mix-blend-mode: multiply;
 }
-.page-comment-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.page-comment-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .page-comment {
   position: absolute; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
   transform: translate(-50%, -50%); pointer-events: auto;
