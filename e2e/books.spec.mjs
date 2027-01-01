@@ -4,7 +4,27 @@ import { createEpub, createMobi } from "../tests/helpers/book-fixtures.mjs";
 
 const djvuFixture = name => readFileSync(new URL(`../tests/fixtures/books/${name}`, import.meta.url));
 
+const logs = new WeakMap();
+function watch(page) {
+  if (logs.has(page)) return;
+  const list = [];
+  logs.set(page, list);
+  page.on("console", message => { if (["error", "warning"].includes(message.type())) list.push(message.type() + ": " + message.text()); });
+  page.on("pageerror", error => list.push("pageerror: " + error.message));
+}
+
+/** Waits for the converted PDF; on failure tells what the page said. */
+async function expectOpened(page, name) {
+  try {
+    await expect(page.locator("#fileLabel")).toHaveText(name, { timeout: 30_000 });
+  } catch (error) {
+    const toast = await page.locator("#toast").textContent().catch(() => "");
+    throw new Error(`${name} did not open. Toast: ${toast}\n${(logs.get(page) || []).join("\n")}`, { cause: error });
+  }
+}
+
 async function openFile(page, name, mimeType, buffer) {
+  watch(page);
   await page.goto("");
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
   const chooserPromise = page.waitForEvent("filechooser");
@@ -21,7 +41,7 @@ async function search(page, word) {
 test("an EPUB opens as A4 pages with its chapters, links and searchable text", async ({ page }) => {
   test.setTimeout(90_000);
   await openFile(page, "deneme.epub", "application/epub+zip", createEpub());
-  await expect(page.locator("#fileLabel")).toHaveText("deneme.pdf", { timeout: 30_000 });
+  await expectOpened(page, "deneme.pdf");
   await expect.poll(async () => Number(await page.locator("#pageTotal").textContent()), { timeout: 30_000 }).toBeGreaterThan(2);
   await expect.poll(() => page.locator(".page-surface canvas").count(), { timeout: 15_000 }).toBeGreaterThan(0);
   const size = await page.evaluate(async () => {
@@ -45,6 +65,7 @@ test("an EPUB opens as A4 pages with its chapters, links and searchable text", a
 });
 
 test("the same EPUB opened twice gives the same PDF, so it reopens its workspace", async ({ page }) => {
+  watch(page);
   await page.goto("");
   await expect(page.locator("#emptyOpenButton")).toBeVisible();
   const drop = base64 => page.evaluate(async data => {
@@ -55,7 +76,7 @@ test("the same EPUB opened twice gives the same PDF, so it reopens its workspace
   }, base64);
   const epub = Buffer.from(createEpub({ paragraphs: 5 })).toString("base64");
   await drop(epub);
-  await expect(page.locator("#fileLabel")).toHaveText("tekrar.pdf", { timeout: 30_000 });
+  await expectOpened(page, "tekrar.pdf");
   await expect(page.locator("#activeWorkspaceLabel")).toHaveText("W1");
   await drop(epub);
   await page.waitForTimeout(5000);
@@ -67,7 +88,7 @@ test("the same EPUB opened twice gives the same PDF, so it reopens its workspace
 
 test("a MOBI book opens as a PDF with its text", async ({ page }) => {
   await openFile(page, "kitap.mobi", "application/x-mobipocket-ebook", createMobi());
-  await expect(page.locator("#fileLabel")).toHaveText("kitap.pdf", { timeout: 30_000 });
+  await expectOpened(page, "kitap.pdf");
   await expect.poll(async () => Number(await page.locator("#pageTotal").textContent()), { timeout: 30_000 }).toBeGreaterThan(1);
   await search(page, "KARAYEMIS");
   await expect(page.locator("#searchResults .search-result")).toHaveCount(1);
@@ -75,7 +96,7 @@ test("a MOBI book opens as a PDF with its text", async ({ page }) => {
 
 test("a DjVu scan opens at its own page size with its text layer searchable", async ({ page }) => {
   await openFile(page, "tarama.djvu", "image/vnd.djvu", djvuFixture("metinli.djvu"));
-  await expect(page.locator("#fileLabel")).toHaveText("tarama.pdf", { timeout: 30_000 });
+  await expectOpened(page, "tarama.pdf");
   await expect(page.locator("#pageTotal")).toHaveText("1");
   await expect.poll(() => page.locator(".page-surface canvas").count(), { timeout: 15_000 }).toBeGreaterThan(0);
   const ratio = await page.evaluate(() => {
@@ -89,6 +110,7 @@ test("a DjVu scan opens at its own page size with its text layer searchable", as
 
 test("a multi-page DjVu keeps the size of each page", async ({ page }) => {
   await openFile(page, "iki.djvu", "image/vnd.djvu", djvuFixture("iki-sayfa.djvu"));
+  await expectOpened(page, "iki.pdf");
   await expect(page.locator("#pageTotal")).toHaveText("2", { timeout: 30_000 });
 });
 
