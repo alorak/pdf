@@ -123,6 +123,8 @@ class Builder {
       }
       const block = { type: "text", runs: this.runs.filter(run => run.br || run.text), ...this.style };
       if (this.ids.length) { block.ids = this.ids; this.ids = []; }
+      // A list item's bullet goes on its first paragraph, also inside <li><p>.
+      if (this.pendingMarker) { block.marker = this.pendingMarker; this.pendingMarker = null; }
       this.blocks.push(block);
     } else if (this.ids.length && this.runs) {
       this.blocks.push({ type: "anchor", ids: this.ids });
@@ -206,19 +208,17 @@ function walk(builder, node, inline, block) {
   if (display === "none" || declared(element, matched, "visibility") === "hidden") return;
 
   const id = element.getAttribute("id") || (tag === "a" ? element.getAttribute("name") : "");
+  const isBlock = BLOCK_TAGS.has(tag) || ["block", "list-item", "table-row", "flex"].includes(display);
+  // A block's id marks where the block starts, not the text before it.
+  if (id && isBlock && display !== "inline" && display !== "inline-block") builder.flush();
   if (id) builder.ids.push(id);
 
   if (tag === "br") { builder.defaultStyle = block.style; builder.lineBreak(); return; }
   if (tag === "hr") { builder.flush(); builder.blocks.push({ type: "rule", ...(builder.ids.length ? { ids: builder.ids.splice(0) } : {}) }); return; }
   if (tag === "img" || tag === "image") {
     const src = element.getAttribute("src") || element.getAttributeNS?.("http://www.w3.org/1999/xlink", "href") || element.getAttribute("href");
-    if (src) {
-      if (display === "inline" || (tag === "img" && !display && inlinePicture(element))) {
-        // Small inline pictures (decorations, glyphs) add nothing readable.
-        return;
-      }
-      builder.picture(element, src, element.getAttribute("alt"));
-    }
+    // Small pictures in a line (decorations, glyphs) add nothing readable.
+    if (src && !(tag === "img" && inlinePicture(element))) builder.picture(element, src, element.getAttribute("alt"));
     return;
   }
   if (tag === "svg") {
@@ -243,7 +243,6 @@ function walk(builder, node, inline, block) {
     nextInline.link = link;
   }
 
-  const isBlock = BLOCK_TAGS.has(tag) || display === "block" || display === "list-item" || display === "table-row" || display === "flex";
   if (!isBlock || display === "inline" || display === "inline-block") {
     for (const child of element.childNodes) walk(builder, child, nextInline, block);
     return;
@@ -286,7 +285,8 @@ function walk(builder, node, inline, block) {
     const list = block.list || { ordered: false, counter: 0 };
     list.counter++;
     const type = declared(element, matched, "list-style-type") || declared(element.parentElement || element, matched, "list-style-type");
-    if (type !== "none") blockStyle.marker = list.ordered ? list.counter + "." : "•";
+    builder.flush();
+    builder.pendingMarker = type === "none" ? null : list.ordered ? list.counter + "." : "•";
     if (!blockStyle.indent) blockStyle.indent = 18;
   }
   if (tag === "tr") {
@@ -303,6 +303,7 @@ function walk(builder, node, inline, block) {
   builder.begin(blockStyle);
   for (const child of element.childNodes) walk(builder, child, nextInline, next);
   builder.flush();
+  if (tag === "li") builder.pendingMarker = null;
   // Text after a nested block starts a paragraph in the outer block's style.
   builder.defaultStyle = block.style;
 }

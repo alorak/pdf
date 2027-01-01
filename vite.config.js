@@ -65,7 +65,8 @@ export default defineConfig({
   // server discovers it when the first PDF opens, re-optimizes and force-reloads
   // the page, discarding that PDF (the nightly 128-page P2.5 scan test runs first).
   optimizeDeps: {
-    include: ["pdfjs-dist/legacy/build/pdf.worker.min.mjs"],
+    // Same for what opening a book loads later (EPUB, MOBI, DjVu to PDF).
+    include: ["pdfjs-dist/legacy/build/pdf.worker.min.mjs", "fflate", "pdf-lib", "@pdf-lib/fontkit"],
     // djvu-rs finds its WebAssembly next to itself (new URL(…, import.meta.url)),
     // which pre-bundling would break.
     exclude: ["djvu-rs"],
