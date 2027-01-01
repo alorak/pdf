@@ -30,6 +30,25 @@ jobs:
       - name: GitHub Pages asset verification
         run: node scripts/check-pages.mjs
 
+  books-webkit:
+    # The desktop app runs in WebKit (macOS, Linux): books must convert there too.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Playwright runner without modifying lockfile
+        run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - name: Install WebKit and browser dependencies
+        run: npx playwright install --with-deps webkit
+      - name: EPUB, MOBI and DjVu in WebKit
+        run: npx playwright test e2e/books.spec.mjs --browser=webkit
+
   browser-e2e:
     # Playwright 1.56.1 Chromium install does not support Ubuntu 26.04.
     runs-on: ubuntu-24.04
