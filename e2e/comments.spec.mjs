@@ -46,6 +46,14 @@ test("comments go on selected text and on a place of the page, and the PDF keeps
   await expect(page.locator("#askDialogText")).toHaveValue("Bu sayfaya bak");
   await page.locator("#askDialogText").fill("Bu sayfaya tekrar bak");
   await page.locator("#askDialogConfirm").click();
+  await expect(placed).toHaveAttribute("title", "Bu sayfaya tekrar bak");
+  // The reload waits until the change is stored.
+  await expect.poll(() => page.evaluate(() => new Promise(resolve => {
+    indexedDB.open("pdf-viewer-workspace-files-v1").onsuccess = event => {
+      event.target.result.transaction("workspace-metadata").objectStore("workspace-metadata").getAll().onsuccess = got =>
+        resolve(JSON.stringify(got.target.result).includes("tekrar"));
+    };
+  }))).toBe(true);
   await page.reload();
   await expect(page.locator("#pageTotal")).toHaveText("2");
   await expect(page.locator('.page-shell[data-index="1"] .page-comment')).toHaveAttribute("title", "Bu sayfaya tekrar bak");
