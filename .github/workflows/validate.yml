@@ -47,7 +47,7 @@ jobs:
       - name: Install WebKit and browser dependencies
         run: npx playwright install --with-deps webkit
       - name: EPUB, MOBI and DjVu in WebKit
-        run: npx playwright test e2e/books.spec.mjs --browser=webkit
+        run: npx playwright test e2e/books.spec.mjs --browser=webkit -g "converter turns each format"
 
   browser-e2e:
     # Playwright 1.56.1 Chromium install does not support Ubuntu 26.04.

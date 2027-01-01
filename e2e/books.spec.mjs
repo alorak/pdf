@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { createEpub, createMobi } from "../tests/helpers/book-fixtures.mjs";
 
 const djvuFixture = name => readFileSync(new URL(`../tests/fixtures/books/${name}`, import.meta.url));
@@ -125,4 +126,40 @@ test("a copy-protected EPUB or MOBI is refused with a clear message", async ({ p
 test("a file that is no book is refused", async ({ page }) => {
   await openFile(page, "notlar.epub", "application/epub+zip", Buffer.from("not a zip"));
   await expect(page.locator("#toast")).toContainText("dosyası değil", { timeout: 20_000 });
+});
+
+// Runs the converter alone, without storing the result: Playwright's WebKit
+// keeps no files in IndexedDB, but the desktop app's WebKit does.
+test("the converter turns each format into a PDF in this browser engine", async ({ page }) => {
+  test.setTimeout(90_000);
+  watch(page);
+  await page.goto("");
+  await expect(page.locator("#emptyOpenButton")).toBeVisible();
+  const files = [
+    ["deneme.epub", "application/epub+zip", createEpub({ paragraphs: 10 }), /ZEYTINAGACI/],
+    ["kitap.mobi", "application/x-mobipocket-ebook", createMobi(), /KARAYEMIS/],
+    ["tarama.djvu", "image/vnd.djvu", djvuFixture("metinli.djvu"), /Merhaba/],
+    ["renkli.djvu", "image/vnd.djvu", djvuFixture("renkli.djvu"), null],
+  ];
+  for (const [name, type, bytes, word] of files) {
+    const base64 = await page.evaluate(async ([fileName, fileType, data]) => {
+      const { documentToPdf } = await import("/pdf/src/books/convert.js");
+      const input = new File([Uint8Array.from(atob(data), char => char.charCodeAt(0))], fileName, { type: fileType });
+      const pdf = await documentToPdf(input);
+      const out = new Uint8Array(await pdf.arrayBuffer());
+      let text = "";
+      for (const byte of out) text += String.fromCharCode(byte);
+      return [pdf.name, btoa(text)];
+    }, [name, type, Buffer.from(bytes).toString("base64")]).catch(error => {
+      throw new Error(`${name}: ${error.message}\n${(logs.get(page) || []).join("\n")}`);
+    });
+    expect(base64[0]).toBe(name.replace(/\.\w+$/, ".pdf"));
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(Buffer.from(base64[1], "base64")), verbosity: 0 }).promise;
+    let text = "";
+    for (let number = 1; number <= doc.numPages; number++) {
+      const content = await (await doc.getPage(number)).getTextContent();
+      text += content.items.map(item => item.str).join(" ") + "\n";
+    }
+    if (word) expect(text, name).toMatch(word);
+  }
 });
