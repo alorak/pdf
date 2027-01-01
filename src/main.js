@@ -1908,7 +1908,7 @@ function viewMenuAnchor(trigger) {
 function arrangeToolbar() {
   setMoreToolsOpen(false);
   (phone.matches ? ui.moreTools : ui.fileGroup)
-    .append(ui.addPagesToolbar, ui.exportLinkedPdf, ui.pdfInfoButton, ui.printButton);
+    .append(ui.addPagesToolbar, ui.exportLinkedPdf, ui.pdfInfoButton, ui.printButton, ui.savePdfButton);
 }
 
 function toggleViewMenu(trigger, panel) {
@@ -4929,10 +4929,8 @@ async function startPrint() {
     if (printPdf) {
       const source = await printableSource(activeWorkspace(workspaces));
       if (doc !== state.doc) return;
-      if (source) {
-        await printPdf(source);
-        return;
-      }
+      // A shell that cannot print this file itself answers false.
+      if (source && await printPdf(source) !== false) return;
     }
     if (doc === state.doc) await openPrintDialog(job);
   } catch (error) {
@@ -4984,8 +4982,8 @@ function openPrintDialog(job) {
         const workspace = activeWorkspace(workspaces);
         ui.printDialog.onclose = null;
         ui.printDialog.close();
-        if (printPdf) await printPdf({ blob: await printImagesAsPdf(rendered), name: workspace.fileName || workspace.name, password: null });
-        else await printInBrowser(rendered, ui.printContainer);
+        const handed = printPdf ? await printPdf({ blob: await printImagesAsPdf(rendered), name: workspace.fileName || workspace.name, password: null }) : false;
+        if (handed === false) await printInBrowser(rendered, ui.printContainer);
         resolve();
       } catch (error) {
         ui.printDialog.onclose = null;
@@ -5266,6 +5264,12 @@ connectHost({
   presentation: () => hostClick(ui.presentationButton),
   print: () => { if (state.doc) void startPrint(); else showToast(t("Önce bir PDF aç.")); },
   pdfInfo: () => { if (state.doc) hostClick(ui.pdfInfoButton); else showToast(t("Önce bir PDF aç.")); },
+  savePdf: () => {
+    if (!state.doc) showToast(t("Önce bir PDF aç."));
+    else if (ui.savePdfButton.hidden) hostClick(ui.exportLinkedPdf);
+    else if (ui.savePdfButton.disabled && !savePdfBusy) showToast(t("Kaydedilecek vurgu veya yorum yok"));
+    else hostClick(ui.savePdfButton);
+  },
   notify: message => showToast(String(message)),
   backup: () => hostClick(ui.backupExport),
 });

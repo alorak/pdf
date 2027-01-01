@@ -50,7 +50,7 @@ test("the toolbar fits a phone and every other tool is in the menu", async ({ pa
   await page.setViewportSize({ width: 1200, height: 700 });
   await expect(page.locator("#moreButton")).toBeHidden();
   await expect.poll(() => page.locator(".file-group > *").evaluateAll(all => all.map(element => element.id)))
-    .toEqual(["activeWorkspaceLabel", "fileLabel", "addPagesToolbar", "exportLinkedPdf", "pdfInfoButton", "printButton"]);
+    .toEqual(["activeWorkspaceLabel", "fileLabel", "addPagesToolbar", "exportLinkedPdf", "pdfInfoButton", "printButton", "savePdfButton"]);
   await expect(page.locator("#printButton")).toBeInViewport({ ratio: 1 });
 });
 
