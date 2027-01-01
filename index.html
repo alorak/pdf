@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f5f7fb" />
     <meta name="description" content="Hızlı, sade ve tamamen yerel PDF okuyucu." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script src="/theme.js"></script>
     <script src="/language.js"></script>
@@ -220,7 +220,7 @@
         <h2><span>pdf</span> Çalışma alanları</h2>
         <button id="closeSidebar" class="icon-button" type="button" aria-label="Menüyü kapat">✕</button>
       </div>
-      <input type="file" id="fileInput" accept=".pdf,application/pdf" hidden />
+      <input type="file" id="fileInput" accept=".pdf,application/pdf,.epub,application/epub+zip,.mobi,.azw3,.azw,.prc,.djvu,.djv,image/vnd.djvu" hidden />
       <label class="sidebar-bag-label" for="sidebarBagSelect">Çalışma çantası</label>
       <select id="sidebarBagSelect"></select>
       <div class="sidebar-section-heading"><span>Çalışma alanların</span><span id="workspaceCount">1 / 20</span></div>

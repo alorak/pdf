@@ -37,6 +37,7 @@ import { createPdfTextCache, scanPdfText } from "./pdf-search.js";
 import { textLayerSearchRects, markJoinedSpans } from "./search-highlights.js";
 import { THUMBNAIL_VIRTUAL_THRESHOLD, thumbnailWindow, thumbnailScrollOffset, landscapeThumbHeight } from "./thumbnail-window.js";
 import { presentationLayout, presentationPageForKey } from "./presentation-layout.js";
+import { documentFormat, documentToPdf, looksLikeDocument } from "./books/convert.js";
 import { saveFile, connectHost, publishRecents, publishTheme, publishLanguage, openExternalUrl, printPdf, readLinkedPdf, locateLinkedPdf, keepLinkedPdfs } from "./platform.js";
 import { loadPdf, isPasswordError } from "./pdf-open.js";
 import { linkTargets, renderLinkLayer, resolveDestination } from "./pdf-links.js";
@@ -663,6 +664,42 @@ async function confirmDeleteWorkspace() {
   }
 }
 
+/** A toast that stays up while long work runs; the next showToast replaces it. */
+function showBusyToast(message) {
+  clearTimeout(state.toastTimer);
+  ui.toast.textContent = message;
+  ui.toast.hidden = false;
+}
+
+/**
+ * EPUB, MOBI and DjVu open as PDFs: books on A4 pages in a fixed font, DjVu
+ * pages at their own size. A PDF comes back as it is; null when it failed.
+ */
+async function asPdfFile(file) {
+  let format = null;
+  try { format = await documentFormat(file); } catch (error) { console.warn("File type check failed:", error); }
+  if (format === "pdf") return file;
+  const name = file.name;
+  showBusyToast(t("“{0}” PDF'e dönüştürülüyor…", name));
+  try {
+    const pdf = await documentToPdf(file, {
+      onProgress: (stage, done, total) => {
+        if (total > 1) showBusyToast(stage === "pages" ? t("“{0}” dönüştürülüyor: {1}/{2}", name, done, total) : t("“{0}” okunuyor: {1}/{2}", name, done, total));
+      },
+    });
+    showToast(format === "djvu" ? t("“{0}” PDF olarak açıldı.", name) : t("“{0}” A4 sayfalara dizilerek PDF olarak açıldı.", name));
+    return pdf;
+  } catch (error) {
+    console.warn("Book conversion failed:", error, error?.cause);
+    const code = error?.code;
+    if (code === "drm") showToast(t("“{0}” kopya korumalı (DRM), bu yüzden açılamıyor.", name));
+    else if (code === "empty") showToast(t("“{0}” içinde okunacak metin ya da resim bulunamadı.", name));
+    else if (code === "unsupported") showToast(t("“{0}” bir PDF, EPUB, MOBI veya DjVu dosyası değil.", name));
+    else showToast(t("“{0}” okunamadı. Dosya bozuk olabilir.", name));
+    return null;
+  }
+}
+
 async function askToOpen(file = null, workspaceId = workspaces.activeId) {
   if (isAskDialogOpen()) return;
   const workspace = workspaces.items.find((item) => item.id === workspaceId);
@@ -679,10 +716,12 @@ async function askToOpen(file = null, workspaceId = workspaces.activeId) {
     ui.input.click();
     return;
   }
-  if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
-    showToast(t("Lütfen bir PDF dosyası seç."));
+  if (!looksLikeDocument(file)) {
+    showToast(t("Lütfen bir PDF, EPUB, MOBI veya DjVu dosyası seç."));
     return;
   }
+  file = await asPdfFile(file);
+  if (!file) return;
   try {
     if (workspace.fileName) {
       const existing = await loadWorkspacePdf(workspaceId);
@@ -734,6 +773,9 @@ async function openExternalPdf(file) {
     showToast(t("Önce açık işlemi tamamla, sonra “{0}” dosyasını yeniden aç.", file.name));
     return;
   }
+  // A book is converted first, so opening it again finds the same PDF.
+  file = await asPdfFile(file);
+  if (!file) return;
   try {
     await waitForWorkspaceSaves();
     for (const record of await listWorkspacePdfs()) {
@@ -5038,9 +5080,9 @@ window.addEventListener("drop", (event) => {
   dragDepth = 0;
   ui.dropOverlay.hidden = true;
   if (presentation) return;
-  const files = [...event.dataTransfer?.files || []].filter((candidate) => candidate.name.toLowerCase().endsWith(".pdf") || candidate.type === "application/pdf");
+  const files = [...event.dataTransfer?.files || []].filter(looksLikeDocument);
   if (!files.length) {
-    showToast(t("Lütfen PDF dosyası bırak."));
+    showToast(t("Lütfen PDF, EPUB, MOBI veya DjVu dosyası bırak."));
     return;
   }
   // Like a file opened from outside: its own workspace, never over another PDF.

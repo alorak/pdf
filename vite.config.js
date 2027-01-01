@@ -64,6 +64,12 @@ export default defineConfig({
   // which Vite's startup dependency scan does not crawl. Without this, the dev
   // server discovers it when the first PDF opens, re-optimizes and force-reloads
   // the page, discarding that PDF (the nightly 128-page P2.5 scan test runs first).
-  optimizeDeps: { include: ["pdfjs-dist/legacy/build/pdf.worker.min.mjs"] },
+  optimizeDeps: {
+    include: ["pdfjs-dist/legacy/build/pdf.worker.min.mjs"],
+    // djvu-rs finds its WebAssembly next to itself (new URL(…, import.meta.url)),
+    // which pre-bundling would break.
+    exclude: ["djvu-rs"],
+  },
   build: { target: "es2022" },
+  esbuild: { legalComments: "eof" },
 });
