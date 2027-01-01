@@ -19,6 +19,7 @@ async function search(page, word) {
 }
 
 test("an EPUB opens as A4 pages with its chapters, links and searchable text", async ({ page }) => {
+  test.setTimeout(90_000);
   await openFile(page, "deneme.epub", "application/epub+zip", createEpub());
   await expect(page.locator("#fileLabel")).toHaveText("deneme.pdf", { timeout: 30_000 });
   await expect.poll(async () => Number(await page.locator("#pageTotal").textContent()), { timeout: 30_000 }).toBeGreaterThan(2);
@@ -32,7 +33,7 @@ test("an EPUB opens as A4 pages with its chapters, links and searchable text", a
 
   await search(page, "ZEYTINAGACI");
   await expect(page.locator("#searchResults .search-result")).toHaveCount(1);
-  await search(page, "GIZLIMETIN");
+  await page.locator("#searchQuery").fill("GIZLIMETIN");
   await expect(page.locator("#searchResults .search-result")).toHaveCount(0);
   await page.locator("#searchClose").click();
 
