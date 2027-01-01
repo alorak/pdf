@@ -5,6 +5,7 @@ import {
   switchWorkspace, removeWorkspace, setWorkspaceFile, savePageBookmark, addLinkedWorkspacePages,
   workspaceBags, workspacesInBag, activeWorkspaceBagId, MAX_WORKSPACES, MAX_WORKSPACE_BAGS,
   moveWorkspaceToBag, workspaceBagDeletionPlan, removeWorkspaceBag, setWorkspaceLastPage, saveSelectedText,
+  workspaceForIncomingPdf,
 } from "../src/workspace-store.js";
 import { libraryWorkspaceSlots, classifyLibraryPdfs } from "../src/library-utils.js";
 import { createWorkspaceBackup, parseWorkspaceBackup, inspectWorkspaceIntegrity } from "../src/workspace-data.js";
@@ -144,4 +145,42 @@ test("bag deletion counts external links and preserves other bags and annotation
   assert.equal(removed.activeId, 1);
   assert.equal(removed.nextId, state.nextId);
   assert.deepEqual(readWorkspaces(JSON.stringify(removed)), removed);
+});
+
+/** A bag whose every workspace holds a PDF. */
+function fillBag(state, bagId) {
+  let next = switchWorkspace(state, workspacesInBag(state, bagId)[0].id);
+  next = setWorkspaceFile(next, `pdf-${next.activeId}.pdf`);
+  while (workspacesInBag(next, bagId).length < MAX_WORKSPACES) next = setWorkspaceFile(addWorkspace(next, bagId), `pdf-${next.nextId}.pdf`);
+  return next;
+}
+
+test("a PDF from outside never goes over another PDF, and a full bag is no dead end", () => {
+  let state = initialWorkspaces();
+  assert.deepEqual(workspaceForIncomingPdf(state, "Opened"), { state, workspaceId: 1 }, "the blank active workspace");
+  state = setWorkspaceFile(state, "a.pdf");
+  let place = workspaceForIncomingPdf(state, "Opened");
+  assert.equal(place.state.activeId, 1, "the reader stays where it is until the PDF opens");
+  assert.equal(place.workspaceId, 2);
+  assert.equal(workspacesInBag(place.state, 0).length, 2);
+
+  state = fillBag(state, 0);
+  place = workspaceForIncomingPdf(state, "Opened");
+  assert.equal(workspaceBags(place.state).at(-1).name, "Opened");
+  assert.equal(place.state.items.find(item => item.id === place.workspaceId).bagId, place.state.bags.at(-1).id);
+
+  // A bag with room comes before a new bag, and a new bag never repeats a name.
+  state = addWorkspaceBag(state, "Opened");
+  state = fillBag(state, state.bags[0].id);
+  place = workspaceForIncomingPdf(state, "Opened");
+  assert.equal(workspaceBags(place.state).at(-1).name, "Opened 2");
+  const bag = place.state.bags.at(-1).id;
+  place = workspaceForIncomingPdf(fillBag(place.state, bag), "Opened");
+  assert.equal(workspaceBags(place.state).at(-1).name, "Opened 3");
+
+  for (let i = workspaceBags(state).length; i < MAX_WORKSPACE_BAGS; i++) {
+    state = addWorkspaceBag(state, `Bag ${i}`);
+    state = fillBag(state, state.bags.at(-1).id);
+  }
+  assert.equal(workspaceForIncomingPdf(state, "Opened"), null, "only when every bag is full");
 });

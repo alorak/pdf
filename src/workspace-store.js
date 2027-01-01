@@ -89,6 +89,7 @@ export const MAX_LINKED_PAGES = 100;
 export const MAX_SAVED_TEXTS = 100;
 export const MAX_TEXT_LENGTH = 10000;
 export const MAX_HIGHLIGHT_RECTS = 240;
+export const MAX_COMMENT_LENGTH = 2000;
 export const DEFAULT_WORKSPACE_VIEW = Object.freeze({
   fit: "page",
   orientation: "vertical",
@@ -161,6 +162,13 @@ export function cleanHighlightRects(rects) {
     .map((rect) => rect.map((value) => Math.round(value * 100000) / 100000));
 }
 
+/** Where a comment sits, as fractions of the shown page. */
+export function cleanCommentPoint(point) {
+  if (!Array.isArray(point) || point.length !== 2
+    || !point.every((value) => typeof value === "number" && value >= 0 && value <= 1)) return null;
+  return point.map((value) => Math.round(value * 100000) / 100000);
+}
+
 export function initialWorkspaces() {
   return {
     activeId: 1,
@@ -193,16 +201,24 @@ export function readWorkspaces(serialized) {
       const notes = Array.isArray(item.notes) ? item.notes.slice(-MAX_SAVED_TEXTS)
         .filter((note) => note && (note.kind === "page"
           ? Number.isSafeInteger(note.page) && note.page > 0
-          : typeof note.text === "string" && note.text.trim()))
-        .map((note, index) => ({
-          id: typeof note.id === "string" ? note.id : `legacy-${item.id}-${index}`,
-          kind: note.kind === "page" ? "page" : "text",
-          text: note.kind === "page" ? "" : note.text.slice(0, MAX_TEXT_LENGTH),
-          page: Number.isSafeInteger(note.page) && note.page > 0 ? note.page : null,
-          fileName: typeof note.fileName === "string" ? note.fileName.slice(0, 255) : "",
-          savedAt: Number.isFinite(note.savedAt) ? note.savedAt : 0,
-          rects: note.kind === "page" ? [] : cleanHighlightRects(note.rects),
-        })) : [];
+          : note.kind === "comment"
+            ? Number.isSafeInteger(note.page) && note.page > 0 && cleanCommentPoint(note.point) && typeof note.text === "string" && note.text.trim()
+            : typeof note.text === "string" && note.text.trim()))
+        .map((note, index) => {
+          const kind = note.kind === "page" || note.kind === "comment" ? note.kind : "text";
+          const comment = kind === "text" && typeof note.comment === "string" ? note.comment.trim().slice(0, MAX_COMMENT_LENGTH) : "";
+          return {
+            id: typeof note.id === "string" ? note.id : `legacy-${item.id}-${index}`,
+            kind,
+            text: kind === "page" ? "" : note.text.slice(0, kind === "comment" ? MAX_COMMENT_LENGTH : MAX_TEXT_LENGTH),
+            page: Number.isSafeInteger(note.page) && note.page > 0 ? note.page : null,
+            fileName: typeof note.fileName === "string" ? note.fileName.slice(0, 255) : "",
+            savedAt: Number.isFinite(note.savedAt) ? note.savedAt : 0,
+            rects: kind === "text" ? cleanHighlightRects(note.rects) : [],
+            ...(comment ? { comment } : {}),
+            ...(kind === "comment" ? { point: cleanCommentPoint(note.point) } : {}),
+          };
+        }) : [];
       items.push({
         id: item.id,
         ...(bagId !== MAIN_BAG_ID ? { bagId } : {}),
@@ -247,6 +263,36 @@ export function addWorkspace(state, bagId = activeWorkspaceBagId(state)) {
     nextId: id + 1,
     items: [...state.items, { id, ...(bagId !== MAIN_BAG_ID ? { bagId } : {}), name: `Workspace ${id}`, mode: "empty", fileName: "", notes: [], bookmarkOrder: [], linkedPages: [], lastPage: 1, view: { ...DEFAULT_WORKSPACE_VIEW } }],
   };
+}
+
+function isBlankWorkspace(item) {
+  return Boolean(item) && !item.fileName && item.mode !== "pages" && !item.notes?.length && !item.linkedPages?.length;
+}
+
+/**
+ * Where a PDF opened from outside goes: never into a workspace that holds
+ * something. The active workspace if it is blank, then a blank or new one in the
+ * active bag, then in another bag, and last a new bag named `newBagName`.
+ * Returns null only when every bag is full.
+ */
+export function workspaceForIncomingPdf(state, newBagName) {
+  const current = activeWorkspace(state);
+  if (isBlankWorkspace(current)) return { state, workspaceId: current.id };
+  const activeBag = activeWorkspaceBagId(state);
+  const bags = [activeBag, ...workspaceBags(state).map(bag => bag.id).filter(id => id !== activeBag)];
+  for (const bagId of bags) {
+    const blank = workspacesInBag(state, bagId).find(isBlankWorkspace);
+    if (blank) return { state, workspaceId: blank.id };
+    const next = addWorkspace(state, bagId);
+    if (next !== state) return { state: { ...next, activeId: state.activeId }, workspaceId: next.activeId };
+  }
+  const names = new Set(workspaceBags(state).map(bag => bag.name));
+  let name = newBagName;
+  for (let number = 2; names.has(name); number += 1) name = `${newBagName} ${number}`;
+  const id = state.nextId;
+  const next = addWorkspaceBag(state, name);
+  if (next === state) return null;
+  return { state: next, workspaceId: next.items.find(item => workspaceBagId(item) === id).id };
 }
 
 export function addLinkedWorkspacePages(state, source) {
@@ -395,7 +441,40 @@ export function saveSelectedText(state, selection) {
     savedAt: selection.savedAt,
     rects: cleanHighlightRects(selection.rects),
   };
+  const comment = String(selection.comment || "").trim().slice(0, MAX_COMMENT_LENGTH);
+  if (comment) note.comment = comment;
   return replaceActive(state, (item) => ({ ...item, notes: [...item.notes, note] }));
+}
+
+/** A comment placed on a page, not tied to any text. */
+export function saveComment(state, { id, page, fileName, point, text, savedAt }) {
+  const comment = String(text || "").trim().slice(0, MAX_COMMENT_LENGTH);
+  const place = cleanCommentPoint(point);
+  const file = String(fileName || "").slice(0, 255);
+  if (!comment || !place || !file || !Number.isSafeInteger(page) || page < 1
+    || activeWorkspace(state).notes.length >= MAX_SAVED_TEXTS) return state;
+  const note = { id, kind: "comment", text: comment, page, fileName: file, savedAt, rects: [], point: place };
+  return replaceActive(state, (item) => ({ ...item, notes: [...item.notes, note] }));
+}
+
+/**
+ * Change the comment of a highlight or a placed comment. An empty comment
+ * leaves a highlight without one and removes a placed comment.
+ */
+export function setNoteComment(state, noteId, text) {
+  const comment = String(text || "").trim().slice(0, MAX_COMMENT_LENGTH);
+  const note = activeWorkspace(state)?.notes.find((entry) => entry.id === noteId);
+  if (!note || note.kind === "page") return state;
+  if (note.kind === "comment" && !comment) return removeSelectedText(state, noteId);
+  return replaceActive(state, (item) => ({
+    ...item,
+    notes: item.notes.map((entry) => {
+      if (entry.id !== noteId) return entry;
+      if (entry.kind === "comment") return { ...entry, text: comment };
+      const { comment: _old, ...rest } = entry;
+      return comment ? { ...rest, comment } : rest;
+    }),
+  }));
 }
 
 export function savePageBookmark(state, { id, page, fileName, savedAt }) {

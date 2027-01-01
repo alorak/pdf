@@ -12,12 +12,18 @@ export function isAskDialogOpen() {
   return Boolean($("askDialog")?.open);
 }
 
-function ask({ eyebrow = t("ONAY"), title, message = "", confirmLabel = t("Devam et"), danger = false, value = null, maxLength = 80, password = false }) {
+function ask({ eyebrow = t("ONAY"), title, message = "", confirmLabel = t("Devam et"), danger = false, value = null, maxLength = 80, password = false, multiline = false }) {
   const dialog = $("askDialog");
   if (dialog.open) return Promise.resolve(null);
   const isPrompt = value !== null;
   const field = $("askDialogField");
-  const input = $("askDialogInput");
+  const line = $("askDialogInput");
+  const area = $("askDialogText");
+  // Long texts such as comments get a box with several lines.
+  const input = multiline ? area : line;
+  line.hidden = multiline;
+  area.hidden = !multiline;
+  (multiline ? line : area).disabled = true;
   const confirm = $("askDialogConfirm");
   $("askDialogEyebrow").textContent = eyebrow;
   $("askDialogTitle").textContent = title;
@@ -25,7 +31,7 @@ function ask({ eyebrow = t("ONAY"), title, message = "", confirmLabel = t("Devam
   $("askDialogMessage").hidden = !message;
   field.hidden = !isPrompt;
   input.disabled = !isPrompt;
-  input.type = password ? "password" : "text";
+  if (!multiline) input.type = password ? "password" : "text";
   input.maxLength = maxLength;
   input.value = value ?? "";
   confirm.textContent = confirmLabel;
@@ -59,6 +65,13 @@ export function initAskDialog() {
     dialog.close("confirm");
   });
   $("askDialogCancel").addEventListener("click", () => dialog.close(""));
+  // A line break is typed with Enter; Command or Control with Enter confirms.
+  $("askDialogText").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      dialog.close("confirm");
+    }
+  });
   dialog.addEventListener("cancel", () => { dialog.returnValue = ""; });
   dialog.addEventListener("close", () => {
     const done = settle;

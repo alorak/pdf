@@ -13,10 +13,10 @@ import {
   workspaceBags, activeWorkspaceBagId, workspacesInBag, addWorkspaceBag, renameWorkspaceBag,
   MAIN_BAG_ID, MAX_WORKSPACE_BAGS, workspaceBagId, moveWorkspaceToBag, workspaceBagDeletionPlan,
   setWorkspaceFile, clearActiveWorkspace, removeWorkspace, saveSelectedText, savePageBookmark,
-  removeSelectedText, removePageBookmarks, restoreRemovedNotes, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
+  removeSelectedText, saveComment, setNoteComment, MAX_COMMENT_LENGTH, removePageBookmarks, restoreRemovedNotes, bookmarkedPageNumbers, orderedBookmarkedPageNumbers,
   reorderBookmarkedPage, moveBookmarkedPage, MAX_HIGHLIGHT_RECTS,
   DEFAULT_WORKSPACE_VIEW, setWorkspaceView, setWorkspaceLastPage,
-  MAX_LINKED_PAGES, addLinkedWorkspacePages, removeLinkedWorkspacePage, removeWorkspaceLinkedPage, reorderLinkedWorkspacePage,
+  MAX_LINKED_PAGES, workspaceForIncomingPdf, addLinkedWorkspacePages, removeLinkedWorkspacePage, removeWorkspaceLinkedPage, reorderLinkedWorkspacePage,
 } from "./workspace-store.js";
 import { saveWorkspacePdf, loadWorkspacePdf, deleteWorkspacePdf, listWorkspacePdfs, deleteWorkspacePdfIfMatches, replaceWorkspacePdfWithMetadata } from "./pdf-storage.js";
 import { opaqueContext } from "./canvas-context.js";
@@ -27,7 +27,8 @@ import { initializeWorkspaceData, readWorkspaceData, saveWorkspaceData, writeWor
 import { classifyLibraryPdfs, formatBytes, libraryWorkspaceSlots, libraryBookmarkSummary, paginateLibraryBookmarkPages } from "./library-utils.js";
 import { linkedPickerWindow, isOutsideDialogRect } from "./linked-picker-utils.js";
 import { openLinkedDocument, isLinkedOnlyWorkspace, workspaceDocumentName } from "./linked-document.js";
-import { exportLinkedPages } from "./pdf-export.js";
+import { exportLinkedPages, exportPdfWithNotes } from "./pdf-export.js";
+import { hasAnnotations } from "./pdf-annotations.js";
 import { dependentPageLinks, groupDependentLinks, stalePageLinks } from "./workspace-dependencies.js";
 import { evictDistantPages, flattenOutline, MAX_SEARCH_RESULTS } from "./pdf-navigation.js";
 import { VIRTUAL_PAGE_THRESHOLD, pageOffsets, pageWindow, pageSpacerHeights } from "./page-window.js";
@@ -53,7 +54,8 @@ translatePage();
 const $ = (id) => document.getElementById(id);
 const ui = {
   app: $("app"), menu: $("menuButton"),
-  unlockPdf: $("unlockPdf"), printButton: $("printButton"), printContainer: $("printContainer"),
+  unlockPdf: $("unlockPdf"), printButton: $("printButton"), savePdfButton: $("savePdfButton"),
+  commentSelection: $("commentSelection"), commentPage: $("commentPage"), printContainer: $("printContainer"),
   printDialog: $("printDialog"), printForm: $("printForm"), printOptions: $("printOptions"), printRange: $("printRange"),
   printAllLabel: $("printAllLabel"), printCurrentLabel: $("printCurrentLabel"), printStatus: $("printStatus"),
   printProgress: $("printProgress"), cancelPrint: $("cancelPrint"), confirmPrint: $("confirmPrint"),
@@ -206,6 +208,8 @@ let pendingOpenWorkspaceId = null;
 let pickingWorkspaceId = null;
 let contextSelection = null;
 let contextPageBookmark = null;
+let contextCommentPlace = null;
+let savePdfBusy = false;
 let hoveredHighlightNoteId = null;
 let draggingBookmarkPage = null;
 let touchBookmarkDrag = null;
@@ -364,6 +368,7 @@ function renderWorkspaceSidebar() {
   ui.addPagesToolbar.hidden = !isLinkedOnlyWorkspace(active);
   ui.exportLinkedPdf.hidden = !isLinkedOnlyWorkspace(active) || !active?.linkedPages?.length;
   ui.exportLinkedPdf.disabled = linkedExportBusy;
+  updateSavePdfButton();
   ui.emptyOpen.hidden = isLinkedOnlyWorkspace(active);
   ui.emptyAddPages.hidden = Boolean(active?.fileName || active?.mode === "pdf");
   if (isLinkedOnlyWorkspace(active)) {
@@ -720,23 +725,18 @@ async function openExternalPdf(file) {
         return;
       }
     }
-    let target = workspacesInBag(workspaces, activeWorkspaceBagId(workspaces))
-      .find(item => !item.fileName && !isLinkedOnlyWorkspace(item) && !item.notes.length && !item.linkedPages?.length);
-    if (!target) {
-      const next = addWorkspace(workspaces);
-      if (next === workspaces) {
-        showToast(t("Bu çantada boş çalışma alanı kalmadı. Yeni bir çanta oluştur veya bir çalışma alanını boşalt."));
-        return;
-      }
-      target = activeWorkspace(next);
-      cancelAllWork();
-      workspaces = next;
+    const place = workspaceForIncomingPdf(workspaces, t("Açılan PDF'ler"));
+    if (!place) {
+      showToast(t("Bütün çantalar dolu. “{0}” için bir çalışma alanını boşalt.", file.name));
+      return;
+    }
+    if (place.state !== workspaces) {
+      workspaces = place.state;
       persistWorkspaces();
-      applyWorkspaceView();
       renderWorkspaceSidebar();
     }
     // Wait until it is stored, so the next file opened with it gets its own workspace.
-    await openPdfForWorkspace(file, target.id);
+    await openPdfForWorkspace(file, place.workspaceId);
   } catch (error) {
     console.warn("External PDF open failed:", error);
     showToast(t("PDF açılamadı: {0}", error?.message || error));
@@ -859,8 +859,10 @@ function refreshPageHighlights(index) {
   const workspace = activeWorkspace(workspaces);
   const documentName = workspaceDocumentName(workspace);
   if (!state.doc || !documentName) return;
-  const notes = workspace.notes.filter((note) =>
-    note.kind !== "page" && note.fileName === documentName && note.page === index + 1);
+  surface.querySelector(".page-comment-layer")?.remove();
+  const pageNotes = workspace.notes.filter((note) => note.fileName === documentName && note.page === index + 1);
+  renderPageComments(surface, pageNotes);
+  const notes = pageNotes.filter((note) => note.kind === "text");
   if (!notes.length) return;
   const layer = surface.querySelector(".textLayer");
   const highlights = document.createElement("div");
@@ -883,6 +885,125 @@ function refreshPageHighlights(index) {
   }
   if (regions.length) state.highlightRegions.set(index, regions);
   if (highlights.childElementCount) surface.append(highlights);
+}
+
+const COMMENT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5z" stroke-linejoin="round"/></svg>';
+
+/** A marker for every comment: at its place, or at the end of the highlight it belongs to. */
+function renderPageComments(surface, notes) {
+  const layer = document.createElement("div");
+  layer.className = "page-comment-layer";
+  for (const note of notes) {
+    let point = null;
+    if (note.kind === "comment") point = note.point;
+    else if (note.kind === "text" && note.comment && note.rects?.length) {
+      const [x, y, width] = note.rects[0];
+      point = [Math.min(1, x + width), y];
+    }
+    if (!point) continue;
+    const text = note.kind === "comment" ? note.text : note.comment;
+    const marker = document.createElement("button");
+    marker.type = "button";
+    marker.className = "page-comment";
+    marker.innerHTML = COMMENT_ICON;
+    marker.style.left = `${point[0] * 100}%`;
+    marker.style.top = `${point[1] * 100}%`;
+    marker.title = text;
+    marker.setAttribute("aria-label", t("Yorum: {0}", text));
+    marker.addEventListener("click", (event) => {
+      event.stopPropagation();
+      void editNoteComment(note.id);
+    });
+    layer.append(marker);
+  }
+  if (layer.childElementCount) surface.append(layer);
+}
+
+function askComment(value = "") {
+  return askText({
+    eyebrow: t("YORUM"), title: value ? t("Yorumu düzenle") : t("Yorum ekle"),
+    message: value ? t("Yorumu silmek için metni boşalt.") : "",
+    confirmLabel: t("Kaydet"), value, maxLength: MAX_COMMENT_LENGTH, multiline: true,
+  });
+}
+
+async function editNoteComment(noteId) {
+  const note = activeWorkspace(workspaces)?.notes.find((entry) => entry.id === noteId);
+  if (!note || note.kind === "page") return;
+  const answer = await askComment(note.kind === "comment" ? note.text : note.comment || "");
+  if (answer === null) return;
+  const next = setNoteComment(workspaces, noteId, answer);
+  if (note.kind === "comment" && !answer.trim()) removeWithUndo(next, t("Yorum silindi."));
+  else updateWorkspaces(next);
+}
+
+function newNoteId(prefix) {
+  return typeof globalThis.crypto?.randomUUID === "function" ? globalThis.crypto.randomUUID() : `${prefix}-${Date.now()}-${Math.random()}`;
+}
+
+/** Highlight the selected text and attach a comment to it. */
+async function commentContextText() {
+  const selection = contextSelection;
+  hideSelectionMenu();
+  if (!selection) return;
+  const comment = (await askComment())?.trim();
+  if (!comment) return;
+  const next = saveSelectedText(workspaces, { ...selection, comment, id: newNoteId("note"), savedAt: Date.now() });
+  if (next === workspaces) {
+    showToast(t("Bir çalışma alanı en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
+    return;
+  }
+  window.getSelection()?.removeAllRanges();
+  updateWorkspaces(next);
+}
+
+/** A comment at the place of the page that was right-clicked. */
+async function commentAtContextPoint() {
+  const place = contextCommentPlace;
+  hideSelectionMenu();
+  if (!place || !state.doc) return;
+  const text = (await askComment())?.trim();
+  if (!text) return;
+  const next = saveComment(workspaces, {
+    id: newNoteId("comment"), page: place.page, point: place.point, text,
+    fileName: workspaceDocumentName(activeWorkspace(workspaces)), savedAt: Date.now(),
+  });
+  if (next === workspaces) {
+    showToast(t("Bir çalışma alanı en fazla {0} yer imi saklayabilir.", MAX_SAVED_TEXTS));
+    return;
+  }
+  updateWorkspaces(next);
+}
+
+/** The PDF as it is, with its highlights and comments as annotations every reader shows. */
+async function savePdfWithNotes() {
+  const workspace = activeWorkspace(workspaces);
+  if (!state.doc || !workspace?.fileName || savePdfBusy) return;
+  savePdfBusy = true;
+  ui.savePdfButton.disabled = true;
+  try {
+    const file = await loadWorkspacePdf(workspace.id);
+    if (!file) throw new Error(t("PDF bulunamadı."));
+    const notes = workspace.notes.filter((note) => note.fileName === workspace.fileName);
+    const { bytes } = await exportPdfWithNotes({ bytes: await readFileBytes(file), notes });
+    const name = workspace.fileName.replace(/\.pdf$/i, "") + t(" (notlu)") + ".pdf";
+    if (await saveFile(new Blob([bytes], { type: "application/pdf" }), name)) showToast(t("PDF vurgu ve yorumlarıyla kaydedildi."));
+  } catch (error) {
+    console.warn("Saving the PDF with notes failed:", error);
+    showToast(error.message || String(error));
+  } finally {
+    savePdfBusy = false;
+    updateSavePdfButton();
+  }
+}
+
+function updateSavePdfButton() {
+  const workspace = activeWorkspace(workspaces);
+  ui.savePdfButton.hidden = isLinkedOnlyWorkspace(workspace);
+  ui.savePdfButton.disabled = savePdfBusy || ui.printButton.disabled || !workspace?.fileName
+    || !hasAnnotations(workspace.notes, workspace.fileName);
+  ui.savePdfButton.title = ui.savePdfButton.disabled && !savePdfBusy && workspace?.fileName
+    ? t("Kaydedilecek vurgu veya yorum yok") : t("Vurgu ve yorumlarla PDF kaydet");
 }
 
 function refreshVisibleHighlights() {
@@ -995,6 +1116,7 @@ function hideSelectionMenu() {
   ui.selectionMenu.hidden = true;
   contextSelection = null;
   contextPageBookmark = null;
+  contextCommentPlace = null;
 }
 
 function showSelectionMenu(mode, clientX, clientY) {
@@ -1003,6 +1125,8 @@ function showSelectionMenu(mode, clientX, clientY) {
   ui.copySelection.hidden = pageMode;
   ui.saveSelection.hidden = pageMode;
   ui.bookmarkPage.hidden = !pageMode || bookmarkView;
+  ui.commentSelection.hidden = pageMode;
+  ui.commentPage.hidden = !pageMode || !contextCommentPlace;
   ui.removeBookmarkedPage.hidden = !bookmarkView;
   ui.moveBookmarkPrevious.hidden = !bookmarkView;
   ui.moveBookmarkNext.hidden = !bookmarkView;
@@ -1024,10 +1148,11 @@ function showSelectionMenu(mode, clientX, clientY) {
   ui.selectionMenu.style.top = `${Math.max(8, Math.min(clientY, window.innerHeight - height - 8))}px`;
 }
 
-function openPageContextMenu(page, clientX, clientY) {
+function openPageContextMenu(page, clientX, clientY, point = null) {
   if (!state.doc || !Number.isSafeInteger(page) || page < 1 || page > state.pageCount) return;
   contextSelection = null;
   contextPageBookmark = page;
+  contextCommentPlace = point ? { page, point } : null;
   ui.bookmarkPage.textContent = findPageBookmark(page) ? t("Sayfa yer imini kaldır") : t("Sayfayı yer imlerine ekle");
   showSelectionMenu("page", clientX, clientY);
 }
@@ -1234,6 +1359,7 @@ function setLoading(busy, label = t("PDF açılıyor…")) {
   ui.loadingText.textContent = label;
   ui.presentationButton.disabled = busy || !state.doc || !state.pageCount;
   ui.printButton.disabled = ui.presentationButton.disabled;
+  updateSavePdfButton();
 }
 
 function getDimensions(index) {
@@ -1531,6 +1657,7 @@ function updateToolbar() {
   const hasDoc = Boolean(state.doc);
   ui.presentationButton.disabled = !hasDoc || !ui.loading.hidden || !state.pageCount;
   ui.printButton.disabled = ui.presentationButton.disabled;
+  updateSavePdfButton();
   [ui.prev, ui.next, ui.pageInput, ui.zoomOut, ui.zoomIn, ui.zoomRange, ui.zoomInput].forEach((button) => { button.disabled = !hasDoc; });
   const shownPages = visiblePageNumbers();
   const shownIndex = shownPages.indexOf(state.current);
@@ -3951,6 +4078,7 @@ ui.exportLinkedPdf.addEventListener("click", async () => {
     if (latest.revision !== workspaceRevision) throw new Error(t("Çalışma alanı başka sekmede değişti. Önce sayfayı yenile."));
     const bytes = await exportLinkedPages({
       workspace: snapshot, workspaces: latest.state.items, loadFile: loadWorkspacePdf,
+      notes: snapshot.notes.filter(note => note.fileName === workspaceDocumentName(snapshot)),
       isCancelled: () => state.generation !== generation || workspaceRevision !== revision
         || activeWorkspace(workspaces)?.id !== snapshot.id,
       onProgress({ completed, total }) {
@@ -4295,8 +4423,13 @@ ui.viewer.addEventListener("contextmenu", (event) => {
     contextPageBookmark = null;
     showSelectionMenu("text", event.clientX, event.clientY);
   } else {
-    // Blank areas of a PDF page use the same bookmark menu as its thumbnail.
-    openPageContextMenu(page, event.clientX, event.clientY);
+    // Blank areas of a PDF page use the same bookmark menu as its thumbnail,
+    // and can take a comment at the place that was clicked.
+    const bounds = shell.querySelector(".page-surface")?.getBoundingClientRect();
+    const point = bounds?.width && bounds.height
+      ? [(event.clientX - bounds.left) / bounds.width, (event.clientY - bounds.top) / bounds.height] : null;
+    openPageContextMenu(page, event.clientX, event.clientY,
+      point && point.every((value) => value >= 0 && value <= 1) ? point : null);
   }
 });
 if (window.matchMedia("(pointer: coarse)").matches) {
@@ -4339,6 +4472,9 @@ ui.copySelection.addEventListener("click", () => {
   if (text) void copyText(text);
 });
 ui.saveSelection.addEventListener("click", saveContextText);
+ui.commentSelection.addEventListener("click", () => void commentContextText());
+ui.commentPage.addEventListener("click", () => void commentAtContextPoint());
+ui.savePdfButton.addEventListener("click", () => void savePdfWithNotes());
 ui.bookmarkPage.addEventListener("click", togglePageBookmark);
 ui.moveBookmarkPrevious.addEventListener("click", () => moveContextBookmark(-1));
 ui.moveBookmarkNext.addEventListener("click", () => moveContextBookmark(1));
@@ -5084,13 +5220,13 @@ window.addEventListener("drop", (event) => {
   dragDepth = 0;
   ui.dropOverlay.hidden = true;
   if (presentation) return;
-  if (isLinkedOnlyWorkspace(activeWorkspace(workspaces))) {
-    showToast(t("Bu çalışma alanına PDF eklenemez. Sayfa ekle seçeneğini kullan."));
+  const files = [...event.dataTransfer?.files || []].filter((candidate) => candidate.name.toLowerCase().endsWith(".pdf") || candidate.type === "application/pdf");
+  if (!files.length) {
+    showToast(t("Lütfen PDF dosyası bırak."));
     return;
   }
-  const file = [...event.dataTransfer?.files || []].find((candidate) => candidate.name.toLowerCase().endsWith(".pdf") || candidate.type === "application/pdf");
-  if (file) askToOpen(file);
-  else showToast(t("Lütfen PDF dosyası bırak."));
+  // Like a file opened from outside: its own workspace, never over another PDF.
+  void files.reduce((previous, file) => previous.then(() => openExternalPdf(file)), Promise.resolve());
 });
 
 const resizeObserver = new ResizeObserver(() => {

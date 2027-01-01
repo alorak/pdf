@@ -45,6 +45,42 @@ test("a PDF opened by the system never replaces an existing one", async ({ page 
   })).toEqual(["first.pdf", "second.pdf"]);
 });
 
+test("a dropped PDF gets its own workspace like one opened by the system", async ({ page }) => {
+  await openWithHost(page);
+  await openExternal(page, "first.pdf", 3);
+  await expect(page.locator("#pageTotal")).toHaveText("3");
+  await page.evaluate(async base64 => {
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "dropped.pdf", { type: "application/pdf" }));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, Buffer.from(createPdfFixture(2, { prefix: "DROPPED" })).toString("base64"));
+  await expect(page.locator("#pageTotal")).toHaveText("2");
+  await expect(label(page)).toHaveText("W2");
+  await expect(page.locator("#replaceDialog")).toBeHidden();
+  expect(await page.evaluate(async () => {
+    const { readWorkspaceData } = await import("/pdf/src/workspace-data.js");
+    return (await readWorkspaceData()).state.items.map(item => item.fileName);
+  })).toEqual(["first.pdf", "dropped.pdf"]);
+});
+
+test("a full collection opens the next PDF in a new one instead of refusing it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithHost(page);
+  for (let number = 1; number <= 21; number++) {
+    await openExternal(page, `file-${number}.pdf`, 1);
+    await expect(page.locator("#fileLabel")).toHaveText(`file-${number}.pdf`);
+  }
+  const state = await page.evaluate(async () => {
+    const { readWorkspaceData } = await import("/pdf/src/workspace-data.js");
+    return (await readWorkspaceData()).state;
+  });
+  expect(state.items).toHaveLength(21);
+  expect(state.bags.map(bag => bag.name)).toEqual(["Açılan PDF'ler"]);
+  expect(state.items.at(-1)).toMatchObject({ fileName: "file-21.pdf", bagId: state.bags[0].id });
+  expect(state.activeId).toBe(state.items.at(-1).id);
+});
+
 test("recent PDFs and bookmarks are published and lead back to their page", async ({ page }) => {
   await openWithHost(page);
   await openExternal(page, "first.pdf", 3);

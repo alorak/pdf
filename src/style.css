@@ -501,6 +501,15 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   box-shadow: inset 0 0 0 1px rgb(196 142 10 / .12);
   border-radius: 2px; mix-blend-mode: multiply;
 }
+.page-comment-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.page-comment {
+  position: absolute; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  transform: translate(-50%, -50%); pointer-events: auto;
+  border: 1px solid rgb(196 142 10 / .55); border-radius: 7px 7px 7px 2px;
+  color: #6b4a00; background: rgb(255 214 80); box-shadow: 0 2px 6px #15263d33;
+}
+.page-comment svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.page-comment:hover, .page-comment:focus-visible { background: rgb(255 196 30); }
 .highlight-remove {
   position: fixed; z-index: 12; display: grid; place-items: center;
   width: 26px; height: 26px; border: 1px solid var(--danger-border, #f4bdc9); border-radius: 8px;
@@ -658,7 +667,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 .print-options input[type=text] { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--border-strong, #b7c3d5); border-radius: 9px; font: inherit; background: var(--surface, #fff); }
 .print-progress { width: 100%; margin: 0 0 18px; }
 .ask-dialog-field { margin: 0 0 24px; }
-.ask-dialog-field input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border-strong, #b7c3d5); border-radius: 9px; font: inherit; color: inherit; background: var(--surface, #fff); }
+.ask-dialog-field input, .ask-dialog-field textarea { width: 100%; resize: vertical; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--border-strong, #b7c3d5); border-radius: 9px; font: inherit; color: inherit; background: var(--surface, #fff); }
 .danger-button {
   border: 1px solid #c43f52; background: #cc465d; color: #fff;
   border-radius: 9px; padding: 9px 16px; font-size: 12px; font-weight: 750;
@@ -1260,7 +1269,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   .file-group .icon-button.file-info-button { width: 38px; height: 38px; flex-basis: 38px; }
   .page-field, .zoom-field { height: 44px; padding: 0 10px; }
   /* Safari zooms the page into a field with smaller text. */
-  .page-field input, .zoom-field input, #searchQuery, .ask-dialog-field input, .print-options input[type=text] { font-size: 16px; }
+  .page-field input, .zoom-field input, #searchQuery, .ask-dialog-field input, .ask-dialog-field textarea, .print-options input[type=text] { font-size: 16px; }
   .zoom-field input { width: 40px; }
   .view-dropdown-panel { max-height: min(80vh, 400px); }
   .view-dropdown-panel > button, .selection-menu button, .select-option { min-height: 46px; font-size: 13px; }

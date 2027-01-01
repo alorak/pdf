@@ -32,6 +32,9 @@
           <button id="printButton" class="icon-button file-info-button" type="button" aria-label="Yazdır" title="Yazdır" aria-haspopup="dialog" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke-linejoin="round"/></svg>
           </button>
+          <button id="savePdfButton" class="icon-button file-info-button" type="button" aria-label="Vurgu ve yorumlarla PDF kaydet" title="Vurgu ve yorumlarla PDF kaydet" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
 
         <div class="toolbar-spacer"></div>
@@ -399,6 +402,7 @@
         <p id="askDialogMessage" class="ask-dialog-message"></p>
         <div id="askDialogField" class="ask-dialog-field" hidden>
           <input id="askDialogInput" type="text" autocomplete="off" aria-labelledby="askDialogTitle">
+          <textarea id="askDialogText" rows="5" aria-labelledby="askDialogTitle" hidden></textarea>
         </div>
         <div class="replace-actions">
           <button id="askDialogCancel" class="secondary-button" type="button">İptal</button>
@@ -432,7 +436,9 @@
     <div id="selectionMenu" class="selection-menu" role="menu" aria-label="Seçili metin işlemleri" hidden>
       <button id="copySelection" type="button" role="menuitem">Kopyala</button>
       <button id="saveSelection" type="button" role="menuitem">Çalışma alanına kaydet</button>
+      <button id="commentSelection" type="button" role="menuitem">Yorum ekle</button>
       <button id="bookmarkPage" type="button" role="menuitem" hidden>Sayfayı yer imlerine ekle</button>
+      <button id="commentPage" type="button" role="menuitem" hidden>Buraya yorum ekle</button>
       <button id="moveBookmarkPrevious" type="button" role="menuitem" hidden>← Sola taşı</button>
       <button id="moveBookmarkNext" type="button" role="menuitem" hidden>Sağa taşı →</button>
       <button id="removeBookmarkedPage" type="button" role="menuitem" hidden>Yer imlerinden kaldır</button>
